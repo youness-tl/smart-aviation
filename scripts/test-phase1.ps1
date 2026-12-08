@@ -7,6 +7,12 @@ $ErrorActionPreference = "Continue"
 $script:pass = 0
 $script:fail = 0
 
+# Identifiants lus dans .env (jamais écrits dans un fichier commité)
+$envFile = Join-Path (Split-Path -Parent $PSScriptRoot) ".env"
+$cfg = @{}
+Get-Content $envFile | Where-Object { $_ -match "^\s*([A-Z0-9_]+)=(.*)$" } | ForEach-Object { $cfg[$Matches[1]] = $Matches[2].Trim() }
+$mUser = $cfg["MINIO_ROOT_USER"]; $mPass = $cfg["MINIO_ROOT_PASSWORD"]; $rPass = $cfg["REDIS_PASSWORD"]
+
 function Test-Step([string]$name, [scriptblock]$check) {
     try {
         $ok = & $check
@@ -73,13 +79,13 @@ Test-Step "Produire puis consommer un message" {
 }
 
 Write-Host "`n5. MinIO" -ForegroundColor Cyan
-$buckets = docker exec sa-minio /bin/sh -c "mc alias set l http://localhost:9000 minioadmin minioadmin123 >/dev/null && mc ls l"
+$buckets = docker exec sa-minio /bin/sh -c "mc alias set l http://localhost:9000 $mUser $mPass >/dev/null && mc ls l"
 foreach ($b in @("bronze","silver","gold","mlflow-artifacts","dvc-store")) {
     Test-Step "Bucket $b" { ($buckets | Out-String) -match "$b/" }
 }
 
 Write-Host "`n6. Redis" -ForegroundColor Cyan
-Test-Step "PING -> PONG" { (docker exec sa-redis redis-cli -a redis_pass --no-auth-warning ping) -eq "PONG" }
+Test-Step "PING -> PONG" { (docker exec sa-redis redis-cli -a $rPass --no-auth-warning ping) -eq "PONG" }
 
 Write-Host "`n7. Spark" -ForegroundColor Cyan
 Test-Step "2 workers enregistres aupres du master" {
@@ -109,8 +115,8 @@ $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("sa-phase1-dvc-" + [guid]::N
 try {
     git clone -q $root $tmp 2>$null
     Push-Location $tmp
-    dvc remote modify --local minio access_key_id minioadmin 2>$null
-    dvc remote modify --local minio secret_access_key minioadmin123 2>$null
+    dvc remote modify --local minio access_key_id $mUser 2>$null
+    dvc remote modify --local minio secret_access_key $mPass 2>$null
     New-Item -ItemType Directory -Force "data/reference" | Out-Null
     $csv = "data/reference/airports.csv"
     "iata_code,ident,latitude_deg,longitude_deg`nCMN,GMMN,33.3675,-7.5899" | Set-Content $csv -Encoding utf8
@@ -120,7 +126,7 @@ try {
     Test-Step "dvc push vers s3://dvc-store (MinIO)" { $LASTEXITCODE -eq 0 }
     if ($LASTEXITCODE -ne 0) { Write-Host "         $($pushOut.Trim() -split "`n" | Select-Object -Last 1)" -ForegroundColor DarkGray }
     Test-Step "objet present dans le bucket dvc-store" {
-        $ls = docker exec sa-minio /bin/sh -c "mc alias set l http://localhost:9000 minioadmin minioadmin123 >/dev/null && mc ls -r l/dvc-store"
+        $ls = docker exec sa-minio /bin/sh -c "mc alias set l http://localhost:9000 $mUser $mPass >/dev/null && mc ls -r l/dvc-store"
         ($ls | Out-String).Trim().Length -gt 0
     }
     Remove-Item $csv -Force
@@ -137,8 +143,8 @@ Write-Host "`n10. MLflow -> PostgreSQL + MinIO" -ForegroundColor Cyan
 $venvPy = "$env:USERPROFILE\.venvs\smart-aviation\Scripts\python.exe"
 if (Test-Path $venvPy) {
     $env:MLFLOW_S3_ENDPOINT_URL = "http://localhost:9000"
-    $env:AWS_ACCESS_KEY_ID = "minioadmin"
-    $env:AWS_SECRET_ACCESS_KEY = "minioadmin123"
+    $env:AWS_ACCESS_KEY_ID = $mUser
+    $env:AWS_SECRET_ACCESS_KEY = $mPass
     $mlOut = & $venvPy -c @"
 import mlflow, tempfile, os
 mlflow.set_tracking_uri('http://localhost:5000')

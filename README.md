@@ -22,18 +22,20 @@ Le script vérifie : 16 conteneurs actifs, 3 conteneurs d'init terminés, bases 
 
 ### Interfaces
 
-| Service         | URL                         | Identifiants                  |
-|-----------------|-----------------------------|-------------------------------|
-| Kafka UI        | http://localhost:8080       | —                             |
-| Schema Registry | http://localhost:8081       | —                             |
-| Spark Master    | http://localhost:8090       | —                             |
-| Jupyter Lab     | http://localhost:8888       | token : `smartaviation`       |
-| MLflow          | http://localhost:5000       | —                             |
-| Airflow         | http://localhost:8082       | admin / admin123              |
-| Grafana         | http://localhost:3000       | admin / grafana123            |
-| Superset        | http://localhost:8088       | admin / superset123           |
-| MinIO Console   | http://localhost:9001       | minioadmin / minioadmin123    |
-| PostgreSQL      | localhost:5432              | aviation_user / aviation_pass |
+Les identifiants sont dans le fichier `.env` (non versionné).
+
+| Service         | URL                         | Identifiants (variables de `.env`)              |
+|-----------------|-----------------------------|-------------------------------------------------|
+| Kafka UI        | http://localhost:8080       | —                                               |
+| Schema Registry | http://localhost:8081       | —                                               |
+| Spark Master    | http://localhost:8090       | —                                               |
+| Jupyter Lab     | http://localhost:8888       | token : `smartaviation`                         |
+| MLflow          | http://localhost:5000       | —                                               |
+| Airflow         | http://localhost:8082       | `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` |
+| Grafana         | http://localhost:3000       | `GF_ADMIN_USER` / `GF_ADMIN_PASSWORD`           |
+| Superset        | http://localhost:8088       | `SUPERSET_ADMIN_USER` / `SUPERSET_ADMIN_PASSWORD` |
+| MinIO Console   | http://localhost:9001       | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`       |
+| PostgreSQL      | localhost:5432              | `POSTGRES_USER` / `POSTGRES_PASSWORD`           |
 
 ### Arrêter
 ```powershell
