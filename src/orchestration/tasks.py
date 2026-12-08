@@ -109,8 +109,9 @@ def s3_client():
 
     load_env()
     endpoint = host_url(os.environ.get("MLFLOW_S3_ENDPOINT_URL", ""), "http://minio:9000")
-    return boto3.client("s3", endpoint_url=endpoint, aws_access_key_id=os.environ["MINIO_ROOT_USER"],
-                        aws_secret_access_key=os.environ["MINIO_ROOT_PASSWORD"])
+    credentials = {"aws_access_key_id": os.environ["MINIO_ROOT_USER"],
+                   "aws_secret_access_key": os.environ["MINIO_ROOT_PASSWORD"]}   # lus dans .env, jamais en dur
+    return boto3.client("s3", endpoint_url=endpoint, **credentials)
 
 
 def upload_report(report, key: str) -> str:
