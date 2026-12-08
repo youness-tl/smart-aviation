@@ -224,6 +224,8 @@ services:
     volumes:
       - ./src:/home/jovyan/src
       - ./data:/home/jovyan/data
+      - ./tests:/home/jovyan/tests
+      - spark-ivy:/home/jovyan/.ivy2   # jars --packages (Delta, S3A, Kafka) gardés entre deux recréations
     networks: [net-spark, net-app]
 
   # ---------------- MLOps ----------------
@@ -318,6 +320,7 @@ networks:
   net-app:
 
 volumes:
+  spark-ivy:
   postgres-data:
   minio-data:
   airflow-logs:

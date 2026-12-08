@@ -23,20 +23,9 @@ BRONZE = os.environ.get("SA_BRONZE_PATH", "s3a://bronze")
 
 
 def spark_session() -> SparkSession:
-    return (
-        SparkSession.builder.appName("bronze_batch")
-        .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
-        .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
-        .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
-        .config("spark.sql.session.timeZone", "UTC")
-        .config("spark.hadoop.fs.s3a.endpoint", os.environ.get("SA_S3_ENDPOINT", "http://minio:9000"))
-        .config("spark.hadoop.fs.s3a.access.key", os.environ["MINIO_ROOT_USER"])
-        .config("spark.hadoop.fs.s3a.secret.key", os.environ["MINIO_ROOT_PASSWORD"])
-        .config("spark.hadoop.fs.s3a.path.style.access", "true")
-        .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-        .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
-        .getOrCreate()
-    )
+    from src.processing.spark_common import spark_session as common_session
+
+    return common_session("bronze_batch")
 
 
 def with_audit(df: DataFrame) -> DataFrame:
@@ -125,7 +114,6 @@ def main(argv=None) -> int:
     p.add_argument("source", choices=[*JOBS, "all", "check"])
     args = p.parse_args(argv)
     spark = spark_session()
-    spark.sparkContext.setLogLevel("WARN")
     if args.source == "check":
         check(spark)
         spark.stop()

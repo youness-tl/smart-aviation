@@ -1,7 +1,7 @@
 """Historique météo horaire Open-Meteo (archive ERA5) -> data/raw/weather/*.parquet.
 
 Aéroports : tous ceux présents dans les CSV BTS de data/raw/bts/ + CMN, CDG, ORY.
-Période : par défaut celle couverte par les CSV BTS. Découpage par tranches d'un an,
+Période : par défaut celle des CSV BTS, élargie (-1 jour, +2 jours) pour couvrir les heures UTC. Découpage par tranches d'un an,
 plusieurs aéroports par requête, pause entre les requêtes et reprise sur erreur 429.
 
 Exemple : python -m src.ingestion.historical.load_weather_history
@@ -89,7 +89,9 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
 
     airports, start, end = bts_scope()
-    start, end = args.start or start, args.end or end
+    # Les dates BTS sont locales : en UTC, un vol du soir du dernier jour part le lendemain (et une arrivée
+    # peut tomber deux jours après) -> marge d'un jour avant et de deux jours après la période BTS
+    start, end = args.start or start - timedelta(days=1), args.end or end + timedelta(days=2)
     airports |= set(EXTRA_AIRPORTS)
 
     coords = {}
