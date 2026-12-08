@@ -40,7 +40,7 @@ function Test-Http([string]$url) {
 Write-Host "`n1. Conteneurs en cours d'execution" -ForegroundColor Cyan
 $running = docker ps --format "{{.Names}}"
 $expected = @("sa-postgres","sa-redis","sa-minio","sa-minio-console","sa-zookeeper","sa-kafka","sa-schema-registry",
-              "sa-kafka-ui","sa-spark-master","sa-spark-worker-1","sa-spark-worker-2","sa-jupyter",
+              "sa-kafka-ui","sa-kafka-connect","sa-spark-master","sa-spark-worker-1","sa-spark-worker-2","sa-jupyter",
               "sa-mlflow","sa-airflow-webserver","sa-airflow-scheduler","sa-grafana","sa-superset")
 foreach ($c in $expected) {
     Test-Step $c { $running -contains $c }

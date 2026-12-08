@@ -1,0 +1,6 @@
+outs:
+- md5: 85410d2f47f2d8176b8411c59266027b.dir
+  size: 812677
+  nfiles: 1
+  hash: md5
+  path: reference

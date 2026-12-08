@@ -79,7 +79,7 @@ $ignored = ".env", "data/raw/bts/x.csv", "data/raw/weather/x.parquet", "data/raw
            "src/__pycache__/x.pyc", ".dvc/config.local", "mlruns/0/meta.yaml", "reports/drift.html"
 foreach ($p in $ignored) { Test-Step "ignore : $p" { Test-Ignored $p } }
 
-$kept = "data/raw/bts.dvc", "data/raw/bts/x.csv.dvc", "data/reference/airports.csv.dvc",
+$kept = "data/raw/bts.dvc", "data/raw/weather.dvc", "data/reference.dvc", "data/raw/.gitignore",
         "dvc.yaml", "dvc.lock", "requirements.txt", "src/ml/train.py", ".dvc/config"
 foreach ($p in $kept) { Test-Step "suivi par Git : $p" { -not (Test-Ignored $p) } }
 
@@ -137,7 +137,7 @@ try {
     dvc config --local core.analytics false 2>$null
 
     Test-Step "aucun fichier suivi par Git dans les dossiers geres par DVC" {
-        -not (git ls-files data/raw data/reference)
+        -not (git ls-files data/raw/bts data/raw/weather data/raw/opensky data/raw/airlabs data/reference)
     }
     foreach ($d in "data/raw/bts", "data/reference") { New-Item -ItemType Directory -Force $d | Out-Null }
 

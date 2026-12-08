@@ -1,0 +1,6 @@
+outs:
+- md5: 4f95197921f6a59bd6080b81da948091.dir
+  size: 246830488
+  nfiles: 1
+  hash: md5
+  path: bts

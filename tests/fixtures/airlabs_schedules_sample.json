@@ -1,0 +1,5 @@
+{"response": [
+ {"flight_iata": "AT200", "airline_iata": "AT", "dep_iata": "CMN", "arr_iata": "CDG", "dep_time_utc": "2026-12-08 09:00", "arr_time_utc": "2026-12-08 12:10", "dep_delayed": 25, "arr_delayed": 18, "status": "active"},
+ {"flight_iata": "AF1397", "airline_iata": "AF", "dep_iata": "CMN", "arr_iata": "CDG", "dep_time_utc": "2026-12-08 13:35", "arr_time_utc": "2026-12-08 16:50", "status": "scheduled"},
+ {"flight_iata": "TO3071", "airline_iata": "TO", "dep_iata": "ORY", "arr_iata": "CMN", "dep_time_utc": "2026-12-08 10:15", "arr_time_utc": "2026-12-08 13:20", "dep_delayed": 5, "status": "landed"}
+]}

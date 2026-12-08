@@ -1,0 +1,28 @@
+{
+  "name": "pfa-postgres-cdc",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "plugin.name": "pgoutput",
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "${POSTGRES_USER}",
+    "database.password": "${POSTGRES_PASSWORD}",
+    "database.dbname": "${POSTGRES_DB}",
+    "topic.prefix": "pfa",
+    "table.include.list": "public.reservations,public.vols,public.passagers",
+    "column.exclude.list": "public.passagers.email,public.passagers.telephone",
+    "publication.name": "pfa_publication",
+    "publication.autocreate.mode": "filtered",
+    "slot.name": "pfa_slot",
+    "snapshot.mode": "initial",
+    "decimal.handling.mode": "double",
+    "time.precision.mode": "connect",
+    "transforms": "unwrap,route",
+    "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
+    "transforms.unwrap.add.fields": "op,table,source.ts_ms",
+    "transforms.unwrap.delete.tombstone.handling.mode": "rewrite",
+    "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+    "transforms.route.regex": "pfa\\.public\\.(.*)",
+    "transforms.route.replacement": "bookings-cdc"
+  }
+}

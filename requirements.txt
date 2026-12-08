@@ -19,6 +19,7 @@ setuptools==75.8.0
 sqlalchemy==2.0.36
 dvc==3.50.0
 dvc-s3==3.1.0
+pathspec==0.12.1
 # boto3 : artefacts MLflow vers MinIO. Aligné sur le botocore exigé par aiobotocore (dvc-s3) :
 # sans pin, pip installe un botocore trop récent et casse dvc push
 boto3==1.43.117
@@ -37,6 +38,7 @@ tensorflow==2.16.1
 # --- Sources de données (BTS, Open-Meteo, OpenSky, OurAirports) ---
 requests==2.32.3
 timezonefinder==6.5.2
+structlog==24.2.0
 
 # --- Qualité des données ---
 pandera==0.19.0
