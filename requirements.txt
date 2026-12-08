@@ -1,6 +1,6 @@
 # ============================================================
 #  Smart Aviation — Dépendances Python (versions exactes)
-#  Python 3.11
+#  Python 3.12 (ou 3.11) — pas 3.13+ : tensorflow, pandas, scikit-learn et airflow n'y existent pas
 # ============================================================
 
 # --- Big Data ---

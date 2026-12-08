@@ -32,8 +32,16 @@ Write-Host "`n1. Outils installes" -ForegroundColor Cyan
 Test-Step "git disponible" { (Get-Command git -ErrorAction Stop) }
 Test-Step "dvc disponible" { (Get-Command dvc -ErrorAction Stop) }
 Test-Step "dvc supporte S3 (dvc-s3)" { (dvc doctor 2>&1 | Out-String) -match "s3 \(" }
-$py = (python --version 2>&1) -replace "Python ", ""
-if ($py -notmatch "^3\.11\.") { Write-Warn "Python $py installe, le projet cible Python 3.11 (tensorflow 2.16.1 n'existe pas pour $py)" }
+# Environnement virtuel hors OneDrive (sinon ~2 Go de paquets seraient synchronisés)
+$venv = if ($env:SA_VENV) { $env:SA_VENV } else { "$env:USERPROFILE\.venvs\smart-aviation" }
+$python = "$venv\Scripts\python.exe"
+Test-Step "environnement virtuel present ($venv)" { Test-Path $python }
+Test-Step "environnement virtuel hors de OneDrive" { $venv -notmatch "OneDrive" }
+Test-Step "Python 3.11 ou 3.12 dans l'environnement (TensorFlow 2.16 ne supporte pas 3.13+)" {
+    (& $python --version 2>&1) -match "^Python 3\.1[12]\."
+}
+& $python -c "import tensorflow, pandas, sklearn, pyspark, mlflow, pandera" 2>$null
+if ($LASTEXITCODE -ne 0) { Write-Warn "paquets du projet non installes : lancer  & `"$python`" -m pip install -r requirements.txt" }
 
 # ------------------------------------------------------------
 Write-Host "`n2. Structure des dossiers" -ForegroundColor Cyan
@@ -48,7 +56,7 @@ Test-Step "__init__.py dans les $($pkgs.Count) packages Python" {
     @($pkgs | Where-Object { -not (Test-Path "$_/__init__.py") }).Count -eq 0
 }
 Test-Step "packages importables (import src.ingestion.historical)" {
-    python -c "import src.ingestion.historical, src.processing, src.ml, src.api, src.monitoring" 2>$null
+    & $python -c "import src.ingestion.historical, src.processing, src.ml, src.api, src.monitoring" 2>$null
     $LASTEXITCODE -eq 0
 }
 
