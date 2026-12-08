@@ -15,8 +15,14 @@ kafka-python==2.0.6
 # --- MLOps (mlflow 2.14 a besoin de pkg_resources, fourni par setuptools) ---
 mlflow==2.14.0
 setuptools==75.8.0
+# mlflow 2.14 importe FallbackAsyncAdaptedQueuePool, supprimé dans SQLAlchemy 2.1
+sqlalchemy==2.0.36
 dvc==3.50.0
 dvc-s3==3.1.0
+# boto3 : artefacts MLflow vers MinIO. Aligné sur le botocore exigé par aiobotocore (dvc-s3) :
+# sans pin, pip installe un botocore trop récent et casse dvc push
+boto3==1.43.117
+botocore==1.43.117
 
 # --- API ---
 fastapi==0.111.0

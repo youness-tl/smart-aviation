@@ -45,7 +45,7 @@ Test-Step "pip check : aucune dependance cassee" {
     $LASTEXITCODE -eq 0
 }
 Test-Step "paquets du projet importables (pyspark, delta, kafka, mlflow, tensorflow, pandas...)" {
-    & $python -c "import pyspark, delta, kafka, mlflow, dvc, fastapi, pandas, pyarrow, sklearn, tensorflow, pandera, great_expectations, evidently, timezonefinder" *> $null
+    & $python -c "import pyspark, delta, kafka, mlflow, mlflow.store.db.utils, boto3, dvc, fastapi, pandas, pyarrow, sklearn, tensorflow, pandera, great_expectations, evidently, timezonefinder" *> $null
     $LASTEXITCODE -eq 0
 }
 
@@ -117,7 +117,7 @@ Test-Step "aucun paquet en double" {
 Test-Step "apache-airflow absent (tourne dans Docker, pas sous Windows)" {
     -not ($reqs | Where-Object { $_ -match "^apache-airflow==" })
 }
-$need = "pyspark", "delta-spark", "kafka-python", "mlflow", "setuptools", "dvc", "dvc-s3", "fastapi",
+$need = "pyspark", "delta-spark", "kafka-python", "mlflow", "setuptools", "sqlalchemy", "dvc", "dvc-s3", "boto3", "botocore", "fastapi",
         "uvicorn", "pandas", "pyarrow", "scikit-learn", "tensorflow", "pandera", "great-expectations",
         "evidently", "requests", "timezonefinder", "pytest", "flake8", "bandit"
 $have = $reqs | ForEach-Object { ($_ -split "==")[0].ToLower() }
