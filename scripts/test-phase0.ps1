@@ -40,8 +40,14 @@ Test-Step "environnement virtuel hors de OneDrive" { $venv -notmatch "OneDrive" 
 Test-Step "Python 3.11 ou 3.12 dans l'environnement (TensorFlow 2.16 ne supporte pas 3.13+)" {
     (& $python --version 2>&1) -match "^Python 3\.1[12]\."
 }
-& $python -c "import tensorflow, pandas, sklearn, pyspark, mlflow, pandera" 2>$null
-if ($LASTEXITCODE -ne 0) { Write-Warn "paquets du projet non installes : lancer  & `"$python`" -m pip install -r requirements.txt" }
+Test-Step "pip check : aucune dependance cassee" {
+    & $python -m pip check *> $null
+    $LASTEXITCODE -eq 0
+}
+Test-Step "paquets du projet importables (pyspark, delta, kafka, mlflow, tensorflow, pandas...)" {
+    & $python -c "import pyspark, delta, kafka, mlflow, dvc, fastapi, pandas, pyarrow, sklearn, tensorflow, pandera, great_expectations, evidently, timezonefinder" *> $null
+    $LASTEXITCODE -eq 0
+}
 
 # ------------------------------------------------------------
 Write-Host "`n2. Structure des dossiers" -ForegroundColor Cyan
@@ -108,7 +114,10 @@ Test-Step "aucun paquet en double" {
     $names = $reqs | ForEach-Object { ($_ -split "==")[0].ToLower() }
     ($names | Select-Object -Unique).Count -eq $names.Count
 }
-$need = "pyspark", "delta-spark", "kafka-python", "mlflow", "dvc", "dvc-s3", "apache-airflow", "fastapi",
+Test-Step "apache-airflow absent (tourne dans Docker, pas sous Windows)" {
+    -not ($reqs | Where-Object { $_ -match "^apache-airflow==" })
+}
+$need = "pyspark", "delta-spark", "kafka-python", "mlflow", "setuptools", "dvc", "dvc-s3", "fastapi",
         "uvicorn", "pandas", "pyarrow", "scikit-learn", "tensorflow", "pandera", "great-expectations",
         "evidently", "requests", "timezonefinder", "pytest", "flake8", "bandit"
 $have = $reqs | ForEach-Object { ($_ -split "==")[0].ToLower() }
