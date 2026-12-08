@@ -1,0 +1,45 @@
+# ============================================================
+#  Smart Aviation — Dépendances Python (versions exactes)
+#  Python 3.11
+# ============================================================
+
+# --- Big Data ---
+pyspark==3.5.0
+delta-spark==3.1.0
+
+# --- Messagerie ---
+kafka-python==2.0.2
+
+# --- MLOps ---
+mlflow==2.14.0
+dvc==3.50.0
+dvc-s3==3.1.0
+
+# --- Orchestration ---
+apache-airflow==2.9.3
+
+# --- API ---
+fastapi==0.111.0
+uvicorn==0.30.0
+
+# --- Données et ML ---
+pandas==2.2.2
+pyarrow==16.1.0
+scikit-learn==1.5.0
+tensorflow==2.16.1
+
+# --- Sources de données (BTS, Open-Meteo, OpenSky, OurAirports) ---
+requests==2.32.3
+timezonefinder==6.5.2
+
+# --- Qualité des données ---
+pandera==0.19.0
+great-expectations==0.18.0
+
+# --- Monitoring ML ---
+evidently==0.4.30
+
+# --- Tests et qualité du code ---
+pytest==8.2.0
+flake8==7.0.0
+bandit==1.7.9

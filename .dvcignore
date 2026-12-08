@@ -1,0 +1,6 @@
+# Fichiers exclus du suivi DVC
+**/__pycache__
+**/*.pyc
+**/*.log
+**/.ipynb_checkpoints
+**/.gitkeep

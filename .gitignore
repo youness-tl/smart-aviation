@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Secrets
+.env
+.env.local
+.env.*.local
+
+# Données (gérées par DVC) — à tous les niveaux de data/, les fichiers .dvc restent suivis par Git
+data/**/*.csv
+data/**/*.parquet
+data/**/*.json
+data/**/*.gz
+data/**/*.zip
+
+# Modèles ML (gérés par DVC)
+models/*.pkl
+models/*.h5
+models/*.keras
+models/*.joblib
+models/*.onnx
+
+# Rapports générés
+reports/*.html
+
+# MLflow local
+mlruns/
+mlflow.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
