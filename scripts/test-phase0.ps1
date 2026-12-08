@@ -139,9 +139,9 @@ try {
     Test-Step "aucun fichier suivi par Git dans les dossiers geres par DVC" {
         -not (git ls-files data/raw/bts data/raw/weather data/raw/opensky data/raw/airlabs data/reference)
     }
-    foreach ($d in "data/raw/bts", "data/reference") { New-Item -ItemType Directory -Force $d | Out-Null }
+    foreach ($d in "data/raw/bts", "data/sample") { New-Item -ItemType Directory -Force $d | Out-Null }
 
-    $csv = "data/reference/airports.csv"
+    $csv = "data/sample/airports_sample.csv"  # hors des dossiers suivis en entier par DVC
     "iata_code,ident,latitude_deg,longitude_deg`nCMN,GMMN,33.3675,-7.5899`nCDG,LFPG,49.0097,2.5479" |
         Set-Content $csv -Encoding utf8
     $hashBefore = (Get-FileHash $csv).Hash
