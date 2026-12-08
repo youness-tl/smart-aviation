@@ -83,7 +83,7 @@ Write-Host "`n6. Secrets" -ForegroundColor Cyan
 Test-Step ".env non suivi par Git" { -not (git ls-files .env) }
 Test-Step ".dvc/config.local non suivi par Git" { -not (git ls-files .dvc/config.local) }
 Test-Step "aucun mot de passe dans les fichiers commites" {
-    -not (git grep -n -I -E "minioadmin123|aviation_pass|redis_pass|secret_access_key *= *[^ ]" HEAD 2>$null)
+    -not (git grep -n -I -E "minioadmin123|aviation_pass|redis_pass|secret_access_key *= *[^ ]" HEAD -- . ":(exclude)scripts/test-phase0.ps1" 2>$null)
 }
 Test-Step ".env contient les cles attendues" {
     $envTxt = Get-Content ".env" -Raw
