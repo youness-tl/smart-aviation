@@ -7,9 +7,9 @@ Lancement : scripts/spark-job.ps1 src/ml/export_features.py
 """
 import sys
 
-from src.processing.spark_common import GOLD, spark_session
+from src.processing.spark_common import DATA_DIR, GOLD, spark_session
 
-OUTPUT = "/home/jovyan/data/processed/features_ml"
+OUTPUT = f"{DATA_DIR}/processed/features_ml"
 
 
 def main() -> int:

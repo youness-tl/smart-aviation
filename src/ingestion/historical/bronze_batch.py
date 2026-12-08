@@ -16,9 +16,10 @@ from pathlib import Path
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
+from src.processing.spark_common import DATA_DIR
 from src.ingestion.historical.bts_schema import NUMERIC_COLUMNS, resolve_columns
 
-DATA = Path(os.environ.get("SA_DATA_DIR", "/home/jovyan/data"))
+DATA = Path(DATA_DIR)
 BRONZE = os.environ.get("SA_BRONZE_PATH", "s3a://bronze")
 
 

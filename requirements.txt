@@ -47,8 +47,12 @@ great-expectations==0.18.0
 
 # --- Monitoring ML ---
 evidently==0.4.30
+# evidently 0.4.30 utilise ff.create_distplot, retiré de plotly 6+
+plotly==5.24.1
 
 # --- Tests et qualité du code ---
 pytest==8.2.0
 flake8==7.0.0
 bandit==1.7.9
+# tâches Airflow lancées depuis l'hôte (notifications, monitoring)
+psycopg2-binary==2.9.9

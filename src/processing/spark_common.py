@@ -12,6 +12,8 @@ PACKAGES = ",".join([
     "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0",
 ])
 
+# Dossier data/ du projet vu par le job : /home/jovyan/data (Jupyter) ou /opt/smart-aviation/data (Airflow)
+DATA_DIR = os.environ.get("SA_DATA_DIR", "/home/jovyan/data")
 BRONZE = os.environ.get("SA_BRONZE_PATH", "s3a://bronze")
 SILVER = os.environ.get("SA_SILVER_PATH", "s3a://silver")
 GOLD = os.environ.get("SA_GOLD_PATH", "s3a://gold")

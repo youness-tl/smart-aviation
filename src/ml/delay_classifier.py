@@ -7,6 +7,8 @@
 - Évaluation de transférabilité sur des vols CMN/CDG/ORY labellisés (data/processed/airlabs_labelled) quand ils existent
 
 Lancement : python -m src.ml.delay_classifier
+            python -m src.ml.delay_classifier --candidate   (DAG de réentraînement : rien n'est enregistré dans le
+            registre, le meilleur modèle est écrit dans data/processed/candidates/ pour être comparé)
 """
 import argparse
 import json
@@ -124,6 +126,7 @@ def evaluate_external(best, mlflow, tags) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--no-register", action="store_true")
+    p.add_argument("--candidate", action="store_true", help="n'enregistre pas ; écrit data/processed/candidates/")
     args = p.parse_args(argv)
     df = common.load_features()
     validate(df, "gold_features")
@@ -139,8 +142,11 @@ def main(argv=None) -> int:
     evaluate_external(best, mlflow, tags)
     meta = {"registry_name": REGISTRY_NAME, "best_model": best["name"], "run_id": best["run_id"],
             "decision_threshold": best["threshold"], "test_metrics": best["test"], **split.info}
-    common.save_local(best["pipeline"], "delay_classifier", meta)
-    if not args.no_register:
+    if args.candidate:
+        common.save_local(best["pipeline"], "delay_classifier", meta, common.CANDIDATES_DIR)
+    else:
+        common.save_local(best["pipeline"], "delay_classifier", meta)
+    if not (args.no_register or args.candidate):
         version = common.register(mlflow, best["run_id"], "model", REGISTRY_NAME,
                                   {"decision_threshold": round(best["threshold"], 4), "algorithm": best["name"],
                                    "test_auc": round(best["test"]["auc"], 4)})

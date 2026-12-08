@@ -19,10 +19,10 @@ from pyspark.sql import functions as F
 
 from src.ml.split import split_date
 from src.processing.feature_contract import CATEGORICAL_FEATURES, NUMERIC_FEATURES
-from src.processing.spark_common import GOLD, spark_session
+from src.processing.spark_common import DATA_DIR, GOLD, spark_session
 
 PARAMS = {"numTrees": 100, "maxDepth": 10, "seed": 42}
-OUTPUT = Path("/home/jovyan/data/processed/metrics/spark_delay_rf.json")
+OUTPUT = Path(DATA_DIR) / "processed" / "metrics" / "spark_delay_rf.json"
 MODEL_PATH = f"{GOLD}/models/delay_rf_spark"
 
 

@@ -13,6 +13,7 @@ from src.processing.feature_contract import CATEGORICAL_FEATURES, FEATURE_COLUMN
 
 FEATURES_PATH = PROJECT_ROOT / "data" / "processed" / "features_ml"
 MODELS_DIR = PROJECT_ROOT / "models"
+CANDIDATES_DIR = PROJECT_ROOT / "data" / "processed" / "candidates"   # modèles en attente de comparaison
 EXPERIMENT = "smart-aviation-delay"
 
 log = get_logger("ml")
@@ -83,12 +84,48 @@ def setup_mlflow(experiment: str = EXPERIMENT):
     return mlflow
 
 
-def git_commit() -> str:
+def git_commit(root: Path = PROJECT_ROOT) -> str:
     try:
-        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, capture_output=True,
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
                               text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        return "unknown"
+        return _git_commit_from_files(root)
+
+
+def _git_commit_from_files(root: Path) -> str:
+    """Sans binaire git (conteneur Airflow) : lit .git/HEAD, puis la référence ou packed-refs."""
+    git = root / ".git"
+    try:
+        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        if not head.startswith("ref:"):
+            return head
+        ref = head.split(" ", 1)[1].strip()
+        if (git / ref).exists():
+            return (git / ref).read_text(encoding="utf-8").strip()
+        for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
+            if line.endswith(" " + ref):
+                return line.split(" ", 1)[0]
+    except OSError:
+        pass
+    return "unknown"
+
+
+def data_fingerprint(path: Path = FEATURES_PATH) -> str:
+    """SHA-256 du contenu d'un dossier, stable d'une machine à l'autre.
+
+    Les noms de fichiers sont ignorés (Spark y met un UUID à chaque export) : seule compte la liste triée des
+    empreintes des fichiers.
+
+    Contrairement au hash du fichier .dvc, il reflète les données réellement présentes : un export fait par Airflow
+    change l'empreinte même tant que `dvc add` n'a pas été relancé sur l'hôte.
+    """
+    import hashlib
+
+    if not path.exists():
+        return "absent"
+    files = (p for p in path.rglob("*") if p.is_file() and not p.name.startswith((".", "_")))
+    digests = sorted(hashlib.sha256(f.read_bytes()).hexdigest() for f in files)
+    return hashlib.sha256(" ".join(digests).encode()).hexdigest()
 
 
 def dvc_hash(dvc_file: Path) -> str:
@@ -105,6 +142,7 @@ def dvc_hash(dvc_file: Path) -> str:
 def lineage_tags(split: Split) -> dict:
     tags = {"git_commit": git_commit(),
             "dvc_dataset_hash": dvc_hash(FEATURES_PATH.parent / "features_ml.dvc"),
+            "dataset_fingerprint": data_fingerprint(),
             "split": "temporal", **{f"split_{k}": str(v) for k, v in split.info.items()}}
     return tags
 
@@ -121,12 +159,12 @@ def register(mlflow, run_id: str, artifact: str, name: str, tags: dict | None = 
     return version
 
 
-def save_local(model, name: str, metadata: dict) -> Path:
-    """Copie locale (versionnée avec DVC) : models/<name>.joblib + models/<name>.json."""
+def save_local(model, name: str, metadata: dict, directory: Path = MODELS_DIR) -> Path:
+    """Copie locale : models/<name>.joblib + <name>.json (models/ est versionné avec DVC)."""
     import joblib
 
-    MODELS_DIR.mkdir(exist_ok=True)
-    path = MODELS_DIR / f"{name}.joblib"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{name}.joblib"
     joblib.dump(model, path, compress=3)
-    (MODELS_DIR / f"{name}.json").write_text(json.dumps(metadata, indent=2, default=str), encoding="utf-8")
+    (directory / f"{name}.json").write_text(json.dumps(metadata, indent=2, default=str), encoding="utf-8")
     return path

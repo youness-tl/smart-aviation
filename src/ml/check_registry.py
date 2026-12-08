@@ -45,6 +45,7 @@ def main() -> int:
 
     client = MlflowClient()
     expected_hash = common.dvc_hash(common.FEATURES_PATH.parent / "features_ml.dvc")
+    fingerprint = common.data_fingerprint()
     for name, rule in MODELS.items():
         versions = [v for v in client.search_model_versions(f"name='{name}'") if v.current_stage == "Staging"]
         check(f"{name}.staging", len(versions) == 1, f"versions={len(versions)}")
@@ -57,8 +58,12 @@ def main() -> int:
         check(f"{name}.metrics", rule(metrics), " ".join(f"{k}={v:.4f}" for k, v in shown.items()))
         check(f"{name}.git_commit", len(run.data.tags.get("git_commit", "")) == 40)
         if name in LINEAGE:
-            check(f"{name}.dvc_dataset_hash", run.data.tags.get("dvc_dataset_hash") == expected_hash,
-                  run.data.tags.get("dvc_dataset_hash", ""))
+            # Un modèle entraîné par Airflow porte l'ancien hash .dvc tant que `dvc add` n'a pas été relancé :
+            # l'empreinte du contenu (dataset_fingerprint) fait alors foi
+            tags = run.data.tags
+            same_dvc = tags.get("dvc_dataset_hash") == expected_hash
+            check(f"{name}.dvc_dataset_hash", same_dvc or tags.get("dataset_fingerprint") == fingerprint,
+                  tags.get("dvc_dataset_hash", "") + ("" if same_dvc else " (empreinte du contenu)"))
     clf_version = [v for v in client.search_model_versions("name='smart-aviation-delay-classifier'")
                    if v.current_stage == "Staging"]
     check("classifier.decision_threshold", bool(clf_version) and "decision_threshold" in clf_version[0].tags)

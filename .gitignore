@@ -21,6 +21,8 @@ data/**/*.parquet
 data/**/*.json
 data/**/*.gz
 data/**/*.zip
+data/**/*.joblib
+data/**/*.html
 
 # Modèles ML (gérés par DVC)
 models/*.pkl

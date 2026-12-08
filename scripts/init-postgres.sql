@@ -42,6 +42,18 @@ CREATE TABLE IF NOT EXISTS notifications (
     envoye_at       TIMESTAMP
 );
 
+-- Métriques de surveillance des modèles (DAG dag_drift_monitoring, lues par Grafana)
+CREATE TABLE IF NOT EXISTS model_monitoring (
+    id          SERIAL PRIMARY KEY,
+    run_date    DATE NOT NULL,
+    model_name  VARCHAR(100) NOT NULL,
+    metric      VARCHAR(100) NOT NULL,
+    value       DOUBLE PRECISION,
+    details     JSONB DEFAULT '{}',
+    created_at  TIMESTAMP DEFAULT NOW(),
+    UNIQUE (run_date, model_name, metric)
+);
+
 CREATE TABLE IF NOT EXISTS passagers (
     id          SERIAL PRIMARY KEY,
     nom         VARCHAR(100),

@@ -16,4 +16,7 @@ docker exec -u root sa-jupyter chown jovyan:users /home/jovyan/.ivy2 | Out-Null
 
 $script = "/home/jovyan/" + ($Job -replace "\\", "/")
 docker exec -e PYTHONPATH=/home/jovyan sa-jupyter spark-submit --driver-memory 3g --packages $packages $script @JobArgs
-exit $LASTEXITCODE
+$code = $LASTEXITCODE
+# Les dossiers créés par Spark (jovyan, 755) doivent rester modifiables par les tâches Airflow (autre utilisateur)
+docker exec -u root sa-jupyter bash -c "find /home/jovyan/data -type d ! -perm -o+w -exec chmod a+rwx {} +" | Out-Null
+exit $code
