@@ -1,0 +1,63 @@
+import { FormEvent, useState } from "react";
+import { Navigate, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { normalizeFlight } from "./lib/format";
+import AdminMonitoring from "./pages/AdminMonitoring";
+import Chatbot from "./pages/Chatbot";
+import Dashboard from "./pages/Dashboard";
+import Flight from "./pages/Flight";
+
+function FlightSearch() {
+  const [value, setValue] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const navigate = useNavigate();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const flight = normalizeFlight(value);
+    setInvalid(!flight);
+    if (flight) {
+      navigate(`/flight/${flight}`);
+      setValue("");
+    }
+  };
+  return (
+    <form className="flight-search" onSubmit={submit} role="search">
+      <label htmlFor="flight-search" className="sr-only">Numéro de vol</label>
+      <input id="flight-search" placeholder="Vol, ex. AT700" value={value} aria-invalid={invalid}
+             onChange={(e) => { setValue(e.target.value); setInvalid(false); }}
+             title={invalid ? "Numéro de vol IATA attendu, ex. AT700" : undefined} />
+      <button type="submit" className="secondary">Voir</button>
+    </form>
+  );
+}
+
+export default function App() {
+  return (
+    <>
+      <header className="topbar">
+        <NavLink to="/dashboard" className="brand">
+          <img src="/favicon.svg" alt="" width={26} height={26} /> Smart Aviation
+        </NavLink>
+        <nav aria-label="Navigation principale">
+          <NavLink to="/dashboard">Tableau de bord</NavLink>
+          <NavLink to="/chatbot">Assistant</NavLink>
+          <NavLink to="/admin/monitoring">Supervision</NavLink>
+        </nav>
+        <FlightSearch />
+      </header>
+      <main>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/flight/:id" element={<Flight />} />
+          <Route path="/chatbot" element={<Chatbot />} />
+          <Route path="/admin/monitoring" element={<AdminMonitoring />} />
+          <Route path="*" element={<p>Page introuvable. <NavLink to="/dashboard">Retour au tableau de bord</NavLink></p>} />
+        </Routes>
+      </main>
+      <footer>
+        Projet de démonstration : programme des vols et réservations simulés, prédictions statistiques indicatives
+        (jamais un statut officiel). Fonds de carte © contributeurs OpenStreetMap.
+      </footer>
+    </>
+  );
+}

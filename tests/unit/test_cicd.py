@@ -27,7 +27,7 @@ def trigger():
 def test_ci_triggers_and_jobs():
     ci = load("ci.yml")
     assert {"push", "pull_request", "workflow_call"} <= set(ci["on"])
-    assert {"lint", "test", "spark", "dags", "docker"} <= set(ci["jobs"])
+    assert {"lint", "test", "spark", "dags", "docker", "web"} <= set(ci["jobs"])
     assert ci["permissions"] == {"contents": "read"}
     test = ci["jobs"]["test"]
     assert test["services"]["postgres"]["image"] == "pgvector/pgvector:pg16"

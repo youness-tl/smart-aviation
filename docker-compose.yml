@@ -1,6 +1,6 @@
 # ============================================================
 #  Smart Aviation — Infrastructure (Phase 1 : 15 services + 3 init ; Phase 6 : api ; Phase 7 : prometheus,
-#  alertmanager, monitoring-exporter ; option : ollama + 1 init)
+#  alertmanager, monitoring-exporter ; Phase 9 : web ; option : ollama + 1 init)
 #  RAM conseillée : 16 Go alloués à Docker Desktop
 # ============================================================
 
@@ -386,6 +386,15 @@ services:
     volumes: [./src/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
     networks: [net-app]
 
+  # ---------------- Site web (Phase 9) ----------------
+  web:                            # React (Vite) servi par Nginx ; /api et /ws relayés vers l'API
+    build: ./web
+    image: smart-aviation/web:1.0
+    container_name: sa-web
+    ports: ["8085:80"]
+    depends_on: [api]
+    networks: [net-app]
+
   # ---------------- Visualisation ----------------
   grafana:
     image: grafana/grafana:latest
@@ -393,6 +402,7 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD}
+      GF_SECURITY_ALLOW_EMBEDDING: "true"     # tableau de bord intégré dans la page Supervision du site (Phase 9)
       # lus par la source de données PostgreSQL provisionnée (historique de model_monitoring)
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

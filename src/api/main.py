@@ -6,6 +6,7 @@
   GET  /passengers/{id}    segment et destinations recommandées (données simulées)
   GET  /health             état de l'API, de PostgreSQL et des modèles
   GET  /metrics            métriques Prometheus
+  + endpoints du site web (tableau de bord, WebSocket /ws, administration) : voir web.py
 
 Lancement : uvicorn src.api.main:app --host 0.0.0.0 --port 8000   (conteneur sa-api, port 8000)
 """
@@ -14,12 +15,12 @@ import time
 from contextlib import asynccontextmanager
 
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
-from src.api import db, features, model_loader, rag_service
+from src.api import db, explain, features, model_loader, rag_service, web
 from src.api.config import settings
 from src.api.schemas import (FEATURES_SCHEMA, AnomalyRequest, AnomalyResponse, ChatRequest, ChatResponse,
                              DelayRequest, DelayResponse, PassengerProfile)
@@ -54,6 +55,7 @@ async def lifespan(app: FastAPI):
         log.warning("db_init_failed", detail=str(e)[:200])
     if settings.index_on_startup:   # base de connaissances de l'image -> pgvector (idempotent, en arrière-plan)
         threading.Thread(target=index_knowledge, daemon=True).start()
+    web.board.start(predict_route, settings.dashboard_refresh_s)   # prédictions des routes du tableau de bord
     yield
 
 
@@ -61,6 +63,7 @@ app = FastAPI(title="Smart Aviation API", version="1.0.0", lifespan=lifespan,
               description="Prédiction de retards, détection d'anomalies et assistant RAG.")
 app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "POST"],
                    allow_headers=["*"])
+app.include_router(web.router)
 
 
 @app.middleware("http")
@@ -103,7 +106,7 @@ def log_prediction(ff: features.FlightFeatures, proba: float, is_delayed: int, v
         log.warning("prediction_log_failed", detail=str(e)[:200])
 
 
-def predict_delay(req: DelayRequest) -> dict:
+def predict_delay(req: DelayRequest, with_explanation: bool = False) -> dict:
     t0 = time.perf_counter()
     clf = get_model(model_loader.classifier)
     try:
@@ -122,17 +125,30 @@ def predict_delay(req: DelayRequest) -> dict:
     PREDICTIONS.labels("delay", "delayed" if is_delayed else "on_time").inc()
     DELAY_PROBA.observe(proba)
     s = ff.schedule
+    explanation = None
+    if with_explanation:
+        try:
+            explanation = explain.explain(clf.model, X)
+        except Exception as e:  # noqa: BLE001 - la prédiction reste valable sans explication
+            log.warning("explain_failed", detail=str(e)[:200])
     return {"flight": s.flight_iata, "dep_iata": s.dep_iata, "arr_iata": s.arr_iata, "sched_dep_utc": s.sched_dep_utc,
             "is_delayed": is_delayed, "probability": round(proba, 4), "decision_threshold": round(threshold, 4),
             "delay_minutes_predicted": minutes if is_delayed else 0, "delay_minutes_if_delayed": minutes,
             "confidence": confidence(proba, threshold), "model_version": clf.version, "model_stage": clf.stage,
             "schedule_source": s.source, "weather_available": ff.weather_available, "missing_features": ff.missing,
-            "inference_ms": round((time.perf_counter() - t0) * 1000, 1)}
+            "inference_ms": round((time.perf_counter() - t0) * 1000, 1), "explanation": explanation}
 
 
 @app.post("/predict/delay", response_model=DelayResponse)
-def predict_delay_endpoint(req: DelayRequest):
-    return predict_delay(req)
+def predict_delay_endpoint(req: DelayRequest,
+                           explain_prediction: bool = Query(False, alias="explain",
+                                                            description="ajouter l'effet de chaque variable")):
+    return predict_delay(req, with_explanation=explain_prediction)
+
+
+def predict_route(flight: str, dep: str, arr: str, sched_dep_utc) -> dict:
+    """Prédiction d'une liaison du programme (carte du tableau de bord)."""
+    return predict_delay(DelayRequest(flight_iata=flight, dep_iata=dep, arr_iata=arr, sched_dep_utc=sched_dep_utc))
 
 
 # ---------------------------------------------------------------- anomalies

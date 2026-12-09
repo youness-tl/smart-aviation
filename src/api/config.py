@@ -40,7 +40,15 @@ class Settings:
     rag_top_k: int = int(os.environ.get("SA_RAG_TOP_K", "4"))
     rag_min_similarity: float = float(os.environ.get("SA_RAG_MIN_SIMILARITY", "0.5"))
     index_on_startup: bool = os.environ.get("SA_INDEX_ON_STARTUP", "true").lower() == "true"
-    cors_origins: tuple = tuple(os.environ.get("SA_CORS_ORIGINS", "http://localhost:3001,http://localhost:5173").split(","))
+    cors_origins: tuple = tuple(os.environ.get("SA_CORS_ORIGINS",
+                                               "http://localhost:8085,http://localhost:5173").split(","))
+    # Site web (Phase 9)
+    admin_token: str = field(default=os.environ.get("ADMIN_TOKEN", ""), repr=False)   # vide : pages admin coupées
+    airflow_url: str = os.environ.get("AIRFLOW_URL", "http://airflow-webserver:8080" if IN_DOCKER
+                                      else "http://localhost:8082")
+    grafana_url: str = os.environ.get("SA_GRAFANA_PUBLIC_URL", "http://localhost:3000")   # vue par le navigateur
+    dashboard_refresh_s: int = int(os.environ.get("SA_DASHBOARD_REFRESH_S", "900"))     # prédictions des routes
+    ws_interval_s: float = float(os.environ.get("SA_WS_INTERVAL_S", "5"))
 
 
 settings = Settings()

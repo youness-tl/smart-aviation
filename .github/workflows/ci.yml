@@ -119,6 +119,24 @@ jobs:
       - run: pip install pyspark==3.5.0 pandas==2.2.2 pyarrow==15.0.2 numpy==1.26.4 structlog==24.2.0 pytest==8.2.0
       - run: python -m pytest tests/spark -v
 
+  web:
+    name: Site web (React, Nginx)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: {working-directory: web}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json}
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Configuration Nginx valide
+        run: >-
+          docker run --rm --add-host api:127.0.0.1 -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
+          nginx:1.27-alpine nginx -t
+
   dags:
     name: Tests des DAG Airflow
     runs-on: ubuntu-latest

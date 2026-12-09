@@ -2,7 +2,7 @@
 
 1. Statistiques récentes (même définition que la couche Gold, valeurs du dernier jour connu de chaque clé) :
    serving_origin_stats (retard moyen 7 j par aéroport de départ), serving_route_stats (par route),
-   serving_airline_stats (taux d'annulation 7 j par compagnie), serving_traffic (traffic_index médian par
+   serving_airline_stats (taux d'annulation et de retard 7 j par compagnie), serving_traffic (traffic_index médian par
    aéroport et heure UTC)
 2. Segmentation et recommandations (sorties Parquet de src/ml/passenger_segmentation.py) :
    passenger_segments, passenger_recommendations
@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS serving_route_stats (dep_iata VARCHAR(5), arr_iata VA
     avg_delay_7d DOUBLE PRECISION, as_of DATE, PRIMARY KEY (dep_iata, arr_iata));
 CREATE TABLE IF NOT EXISTS serving_airline_stats (airline_iata VARCHAR(5) PRIMARY KEY,
     cancellation_rate_7d DOUBLE PRECISION, as_of DATE);
+ALTER TABLE serving_airline_stats ADD COLUMN IF NOT EXISTS delay_rate_7d DOUBLE PRECISION;
+ALTER TABLE serving_airline_stats ADD COLUMN IF NOT EXISTS n_flights_7d INT;
 CREATE TABLE IF NOT EXISTS serving_traffic (dep_iata VARCHAR(5), hour_utc INT, traffic_index DOUBLE PRECISION,
     PRIMARY KEY (dep_iata, hour_utc));
 CREATE TABLE IF NOT EXISTS passenger_segments (passager_id INT PRIMARY KEY, segment VARCHAR(60), cluster INT,
@@ -46,10 +48,19 @@ def latest(df: pd.DataFrame, keys: list[str], column: str) -> pd.DataFrame:
     return last.groupby(keys).agg(value=(column, "mean"), as_of=("flight_date", "max")).reset_index().dropna()
 
 
+def airline_delays(features: pd.DataFrame, days: int = 7) -> pd.DataFrame:
+    """Taux de vols en retard (is_delayed) par compagnie sur les `days` derniers jours connus (site web)."""
+    last = sorted(features["flight_date"].unique())[-days:]
+    recent = features[features["flight_date"].isin(last)]
+    grouped = recent.groupby("airline_iata")
+    return grouped.agg(delay_rate=("is_delayed", "mean"), n_flights=("is_delayed", "size")).reset_index()
+
+
 def stats_tables(features: pd.DataFrame) -> dict[str, tuple[list[str], list[tuple]]]:
     origin = latest(features, ["dep_iata"], "avg_dep_delay_7d_origin")
     route = latest(features, ["dep_iata", "arr_iata"], "avg_delay_7d_route")
-    airline = latest(features, ["airline_iata"], "cancellation_rate_7d_airline")
+    airline = latest(features, ["airline_iata"], "cancellation_rate_7d_airline").merge(
+        airline_delays(features), on="airline_iata", how="left")
     hours = pd.to_datetime(features["sched_dep_utc"]).dt.hour
     traffic = (features.assign(hour_utc=hours).groupby(["dep_iata", "hour_utc"])["traffic_index"].median()
                .reset_index().dropna())
@@ -58,8 +69,10 @@ def stats_tables(features: pd.DataFrame) -> dict[str, tuple[list[str], list[tupl
                                  list(origin[["dep_iata", "value", "as_of"]].itertuples(index=False))),
         "serving_route_stats": (["dep_iata", "arr_iata", "avg_delay_7d", "as_of"],
                                 list(route[["dep_iata", "arr_iata", "value", "as_of"]].itertuples(index=False))),
-        "serving_airline_stats": (["airline_iata", "cancellation_rate_7d", "as_of"],
-                                  list(airline[["airline_iata", "value", "as_of"]].itertuples(index=False))),
+        "serving_airline_stats": (["airline_iata", "cancellation_rate_7d", "as_of", "delay_rate_7d", "n_flights_7d"],
+                                  [(a, float(v), d, float(r), int(n)) for a, v, d, r, n in
+                                   airline[["airline_iata", "value", "as_of", "delay_rate", "n_flights"]]
+                                   .itertuples(index=False)]),
         "serving_traffic": (["dep_iata", "hour_utc", "traffic_index"],
                             [(d, int(h), float(t)) for d, h, t in traffic.itertuples(index=False)]),
     }

@@ -35,6 +35,14 @@ class DelayRequest(Strict):
         return v
 
 
+class Explanation(BaseModel):
+    feature: str
+    label: str
+    value: float | str | None
+    reference: float | str
+    effect: float = Field(..., description="probabilité du vol moins probabilité avec la valeur de référence")
+
+
 class DelayResponse(BaseModel):
     flight: str
     dep_iata: str
@@ -52,6 +60,7 @@ class DelayResponse(BaseModel):
     weather_available: bool
     missing_features: list[str]
     inference_ms: float
+    explanation: list[Explanation] | None = Field(None, description="avec ?explain=true : effet de chaque variable")
 
 
 # ---------------------------------------------------------------- anomalies capteurs

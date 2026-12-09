@@ -253,10 +253,13 @@ def test_serving_latest_uses_last_day_per_key():
                        "dep_iata": ["JFK", "JFK", "JFK", "LAX"], "arr_iata": ["LAX"] * 3 + ["JFK"],
                        "airline_iata": ["AA"] * 4, "avg_dep_delay_7d_origin": [10.0, 20.0, 22.0, 5.0],
                        "avg_delay_7d_route": [1.0, 2.0, 2.0, 3.0], "cancellation_rate_7d_airline": [0.01] * 4,
-                       "traffic_index": [0.5, 0.7, 0.9, 0.4],
+                       "traffic_index": [0.5, 0.7, 0.9, 0.4], "is_delayed": [1, 0, 1, 0],
                        "sched_dep_utc": pd.to_datetime(["2024-01-01 10:00", "2024-01-02 10:30", "2024-01-02 11:00",
                                                         "2024-01-01 10:00"])})
     out = latest(df, ["dep_iata"], "avg_dep_delay_7d_origin").set_index("dep_iata")
     assert out.loc["JFK", "value"] == 21.0 and out.loc["LAX", "value"] == 5.0
     tables = stats_tables(df)
     assert ("JFK", 10, 0.6) in tables["serving_traffic"][1]
+    cols, rows = tables["serving_airline_stats"]
+    aa = dict(zip(cols, rows[0]))
+    assert aa["delay_rate_7d"] == 0.5 and aa["n_flights_7d"] == 4          # taux de retard du site web (Phase 9)

@@ -16,31 +16,17 @@ import argparse
 import os
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
-
-import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.ingestion.common import load_env  # noqa: E402
-
-DAG_ID = "dag_retrain_trigger"
-FINAL = {"success", "failed"}
-VERDICT = {   # état de compare_promote -> phrase
-    "success": "nouveau modèle enregistré et promu en Staging",
-    "skipped": "candidat pas assez meilleur (ou données inchangées) : modèle en place conservé",
-}
+from src.orchestration.airflow_client import FINAL_STATES, RETRAIN_DAG, AirflowClient, verdict  # noqa: E402
 
 
 def summary(run: dict, tasks: dict[str, str]) -> str:
     """Résumé Markdown (pur, testé)."""
-    verdict = VERDICT.get(tasks.get("compare_promote", ""), "voir les journaux Airflow")
-    if tasks.get("dataset_check") == "skipped":
-        verdict = "données identiques au modèle de référence : pas de réentraînement (utiliser --force)"
-    if run.get("state") == "failed":
-        verdict = "ÉCHEC : voir les journaux Airflow"
     lines = [f"### Réentraînement — {run.get('dag_run_id')}", "", f"- État du DAG : **{run.get('state')}**",
-             f"- Résultat : {verdict}", "", "| Tâche | État |", "|---|---|"]
+             f"- Résultat : {verdict(run.get('state'), tasks)}", "", "| Tâche | État |", "|---|---|"]
     lines += [f"| {t} | {s} |" for t, s in tasks.items()]
     return "\n".join(lines)
 
@@ -55,32 +41,23 @@ def main(argv=None) -> int:
         if not os.environ.get(key):
             os.environ.pop(key, None)
     load_env()
-    url = os.environ.get("AIRFLOW_URL", "http://localhost:8082").rstrip("/") + "/api/v1"
-    session = requests.Session()
-    session.auth = (os.environ["AIRFLOW_ADMIN_USER"], os.environ["AIRFLOW_ADMIN_PASSWORD"])
-
-    session.patch(f"{url}/dags/{DAG_ID}", json={"is_paused": False}, timeout=30).raise_for_status()
-    run_id = f"github__{datetime.now(timezone.utc):%Y%m%dT%H%M%S}"
-    resp = session.post(f"{url}/dags/{DAG_ID}/dagRuns", timeout=30,
-                        json={"dag_run_id": run_id, "conf": {"force": args.force}})
-    resp.raise_for_status()
-    print(f"déclenché : {DAG_ID} / {run_id} (force={args.force})", flush=True)
+    client = AirflowClient()
+    run = client.trigger(conf={"force": args.force}, prefix="github")
+    run_id = run["dag_run_id"]
+    print(f"déclenché : {RETRAIN_DAG} / {run_id} (force={args.force})", flush=True)
 
     deadline = time.monotonic() + args.timeout_min * 60
-    run = resp.json()
-    while run["state"] not in FINAL and time.monotonic() < deadline:
+    while run["state"] not in FINAL_STATES and time.monotonic() < deadline:
         time.sleep(args.poll_s)
-        run = session.get(f"{url}/dags/{DAG_ID}/dagRuns/{run_id}", timeout=30).json()
+        run = client.run(run_id)
         print(f"  état : {run['state']}", flush=True)
-    instances = session.get(f"{url}/dags/{DAG_ID}/dagRuns/{run_id}/taskInstances", timeout=30).json()
-    tasks = {t["task_id"]: t["state"] for t in instances.get("task_instances", [])}
-    text = summary(run, tasks)
+    text = summary(run, client.task_states(run_id))
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(text + "\n")
     if run["state"] != "success":
-        print("délai dépassé" if run["state"] not in FINAL else "le DAG a échoué", file=sys.stderr)
+        print("délai dépassé" if run["state"] not in FINAL_STATES else "le DAG a échoué", file=sys.stderr)
         return 1
     return 0
 
