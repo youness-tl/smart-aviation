@@ -12,6 +12,8 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__LOAD_EXAMPLES: "False"
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
+    # API REST en authentification basique (Phase 8 : scripts/trigger_retrain.py, workflow retrain.yml)
+    AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow_db
     # Connexions (Phase 5) : Spark en mode local dans le conteneur, PostgreSQL du projet
     AIRFLOW_CONN_SPARK_LOCAL: '{"conn_type": "spark", "host": "local[*]"}'
@@ -323,7 +325,8 @@ services:
     build:
       context: .
       dockerfile: docker/api/Dockerfile
-    image: smart-aviation/api:1.0
+    # Phase 8 : API_IMAGE=ghcr.io/<dépôt>/smart-aviation-api:vX.Y.Z pour servir une version publiée (cd.yml)
+    image: ${API_IMAGE:-smart-aviation/api:1.0}
     container_name: sa-api
     env_file: .env
     environment:
@@ -345,7 +348,7 @@ services:
 
   # ---------------- Surveillance ML (Phase 7) ----------------
   monitoring-exporter:            # qualité ML lue dans PostgreSQL -> :8001/metrics ; webhook d'Alertmanager
-    image: smart-aviation/api:1.0   # même image que l'API (psycopg2, prometheus-client), autre commande
+    image: ${API_IMAGE:-smart-aviation/api:1.0}   # même image que l'API (psycopg2, prometheus-client), autre commande
     container_name: sa-monitoring-exporter
     command: ["python", "-m", "src.monitoring.prometheus_exporter"]
     env_file: .env

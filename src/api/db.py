@@ -25,7 +25,7 @@ def pool():
         if _pool is None:
             from psycopg2.pool import ThreadedConnectionPool
 
-            _pool = ThreadedConnectionPool(1, 8, host=settings.pg_host, port=5432, dbname=settings.pg_db,
+            _pool = ThreadedConnectionPool(1, 8, host=settings.pg_host, port=settings.pg_port, dbname=settings.pg_db,
                                            user=settings.pg_user, password=settings.pg_password, connect_timeout=5)
     return _pool
 

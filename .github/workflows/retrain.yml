@@ -1,0 +1,52 @@
+# Réentraînement hebdomadaire de Smart Aviation (Phase 8)
+# GitHub fournit le calendrier, Airflow fait le travail : le workflow déclenche dag_retrain_trigger (contrôle des
+# données, entraînement d'un candidat, comparaison au modèle en place, promotion si gain d'AUC >= 0,01) et attend
+# son résultat. La logique n'existe qu'à un endroit (src/orchestration/tasks.py), testée en Phase 5.
+#
+# Il tourne sur le runner auto-hébergé : Airflow, MinIO et MLflow ne sont joignables que depuis ce PC.
+# Configuration GitHub : variable SELF_HOSTED_RUNNER=true, DEPLOY_DIR, SA_PYTHON (python du venv du projet) ;
+# secrets AIRFLOW_ADMIN_USER, AIRFLOW_ADMIN_PASSWORD (sinon lus dans le .env du projet).
+name: Smart Aviation Retrain
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"        # dimanche 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Réentraîner même si les données n'ont pas changé"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    name: Réentraînement via Airflow
+    if: ${{ vars.SELF_HOSTED_RUNNER == 'true' }}
+    runs-on: [self-hosted, smart-aviation]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+        working-directory: ${{ vars.DEPLOY_DIR }}
+    env:
+      AIRFLOW_URL: http://localhost:8082
+      AIRFLOW_ADMIN_USER: ${{ secrets.AIRFLOW_ADMIN_USER }}
+      AIRFLOW_ADMIN_PASSWORD: ${{ secrets.AIRFLOW_ADMIN_PASSWORD }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Airflow joignable
+        run: Invoke-RestMethod "$env:AIRFLOW_URL/health" -TimeoutSec 30 | ConvertTo-Json -Compress
+      - name: Réentraînement, comparaison, promotion
+        run: |
+          $python = if ("${{ vars.SA_PYTHON }}") { "${{ vars.SA_PYTHON }}" } else { "python" }
+          $arguments = @("scripts/trigger_retrain.py", "--timeout-min", "75")
+          if ("${{ inputs.force }}" -eq "true") { $arguments += "--force" }
+          & $python @arguments
+          exit $LASTEXITCODE

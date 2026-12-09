@@ -1,0 +1,28 @@
+iata_code,ident,name,iso_country,latitude_deg,longitude_deg,timezone,type
+ABJ,DIAP,Félix-Houphouët-Boigny International Airport,CI,5.26139,-3.92629,Africa/Abidjan,large_airport
+AGA,GMAD,Al Massira Airport,MA,30.322478,-9.412003,Africa/Casablanca,large_airport
+AMS,EHAM,Amsterdam Airport Schiphol,NL,52.308601,4.76389,Europe/Amsterdam,large_airport
+ATL,KATL,Hartsfield Jackson Atlanta International Airport,US,33.6367,-84.428101,America/New_York,large_airport
+BCN,LEBL,Josep Tarradellas Barcelona-El Prat Airport,ES,41.2971,2.07846,Europe/Madrid,large_airport
+BRU,EBBR,Brussels Airport,BE,50.901402,4.48444,Europe/Brussels,large_airport
+CDG,LFPG,Charles de Gaulle International Airport,FR,49.00896,2.554117,Europe/Paris,large_airport
+CMN,GMMN,Mohammed V International Airport,MA,33.3675,-7.58997,Africa/Casablanca,large_airport
+DJT,KDJT,President Donald J. Trump International Airport,US,26.683201,-80.095596,America/New_York,large_airport
+DSS,GOBD,Blaise Diagne International Airport,SN,14.670878,-17.072829,Africa/Dakar,large_airport
+DXB,OMDB,Dubai International Airport,AE,25.24979,55.370992,Asia/Dubai,large_airport
+FCO,LIRF,Rome–Fiumicino Leonardo da Vinci International Airport,IT,41.804532,12.251998,Europe/Rome,large_airport
+FRA,EDDF,Frankfurt Main Airport,DE,50.026706,8.55835,Europe/Berlin,large_airport
+GVA,LSGG,Geneva International Airport,CH,46.238098,6.10895,Europe/Zurich,large_airport
+HNL,PHNL,Daniel K. Inouye International Airport,US,21.318387,-157.92567,Pacific/Honolulu,large_airport
+IST,LTFM,İstanbul Airport,TR,41.274874,28.732136,Europe/Istanbul,large_airport
+JFK,KJFK,John F. Kennedy International Airport,US,40.639447,-73.779317,America/New_York,large_airport
+LAX,KLAX,Los Angeles International Airport,US,33.942501,-118.407997,America/Los_Angeles,large_airport
+LHR,EGLL,London Heathrow Airport,GB,51.470748,-0.459909,Europe/London,large_airport
+LIS,LPPT,Lisbon Humberto Delgado Airport,PT,38.7813,-9.13592,Europe/Lisbon,large_airport
+MAD,LEMD,Adolfo Suárez Madrid–Barajas Airport,ES,40.493407,-3.572249,Europe/Madrid,large_airport
+ORD,KORD,Chicago O'Hare International Airport,US,41.9786,-87.9048,America/Chicago,large_airport
+ORY,LFPO,Paris-Orly Airport,FR,48.729499,2.358963,Europe/Paris,large_airport
+PBI,KDJT,President Donald J. Trump International Airport,US,26.683201,-80.095596,America/New_York,large_airport
+RAK,GMMX,Marrakesh Menara Airport,MA,31.604807,-8.035788,Africa/Casablanca,large_airport
+TNG,GMTT,Tangier Ibn Battuta Airport,MA,35.731741,-5.921459,Africa/Casablanca,large_airport
+YUL,CYUL,Montreal / Pierre Elliott Trudeau International Airport,CA,45.467837,-73.742294,America/Toronto,large_airport

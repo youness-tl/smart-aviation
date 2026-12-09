@@ -97,7 +97,8 @@ def pg_connect():
     import psycopg2
 
     load_env()
-    return psycopg2.connect(host="postgres" if in_docker() else "localhost", port=5432,
+    return psycopg2.connect(host=os.environ.get("SA_PG_HOST") or ("postgres" if in_docker() else "localhost"),
+                            port=int(os.environ.get("SA_PG_PORT", "5432")),
                             dbname=os.environ["POSTGRES_DB"], user=os.environ["POSTGRES_USER"],
                             password=os.environ["POSTGRES_PASSWORD"])
 

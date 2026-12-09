@@ -1,0 +1,106 @@
+# Déploiement continu de Smart Aviation (Phase 8)
+# Sur un tag vX.Y.Z : CI complète -> image de l'API publiée sur GHCR -> déploiement sur le runner auto-hébergé
+# (le PC qui fait tourner docker-compose), avec contrôle de santé et retour à la version précédente en cas d'échec.
+#
+# Configuration GitHub (Settings du dépôt) :
+#   - Variables : DEPLOY_ENABLED=true (sinon le déploiement est sauté), DEPLOY_DIR=chemin du projet sur le runner
+#   - Environnement « production » (règles d'approbation facultatives)
+#   - Runner auto-hébergé avec les étiquettes self-hosted, smart-aviation
+name: Smart Aviation CD
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publication de l'image de l'API (GHCR)
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nom de l'image (GHCR exige des minuscules)
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/smart-aviation-api:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api/Dockerfile
+          push: true
+          tags: ${{ steps.name.outputs.image }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+
+  deploy:
+    name: Déploiement (runner auto-hébergé)
+    needs: publish
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    runs-on: [self-hosted, smart-aviation]
+    environment: production
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell                # runner Windows (Docker Desktop)
+        working-directory: ${{ vars.DEPLOY_DIR }}
+    env:
+      IMAGE: ${{ needs.publish.outputs.image }}
+      LOCAL_TAG: smart-aviation/api:1.0  # tag utilisé par docker-compose.yml
+    steps:
+      - name: Connexion à GHCR
+        run: $env:GHCR_TOKEN | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        env: {GHCR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+      - name: Téléchargement de la nouvelle image
+        run: docker pull $env:IMAGE
+      - name: Sauvegarde de la version en place (retour arrière)
+        run: |
+          docker image inspect $env:LOCAL_TAG *> $null
+          if ($LASTEXITCODE -eq 0) { docker tag $env:LOCAL_TAG smart-aviation/api:previous }
+      - name: Mise en service (api + monitoring-exporter)
+        run: |
+          docker tag $env:IMAGE $env:LOCAL_TAG
+          docker compose up -d --no-deps --no-build api monitoring-exporter
+      - name: Contrôle de santé (5 min max)
+        id: health
+        run: |
+          for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 10
+              try {
+                  $h = Invoke-RestMethod http://localhost:8000/health -TimeoutSec 15
+                  if ($h.database -and $h.status -in @("ok", "degraded")) {
+                      Write-Host "API en service : $($h.status), modèle v$($h.model_version) ($($h.model_stage))"
+                      if ($h.status -ne "ok") { Write-Host "::warning::API dégradée : $($h.models | ConvertTo-Json -Compress)" }
+                      exit 0
+                  }
+              } catch { Write-Host "attente de l'API..." }
+          }
+          Write-Host "::error::l'API ne répond pas après le déploiement"
+          exit 1
+      - name: Retour à la version précédente
+        if: ${{ failure() && steps.health.outcome == 'failure' }}
+        run: |
+          docker tag smart-aviation/api:previous $env:LOCAL_TAG
+          docker compose up -d --no-deps --no-build api monitoring-exporter
+          Write-Host "::error::déploiement de $env:IMAGE annulé, version précédente remise en service"

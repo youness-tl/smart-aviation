@@ -72,7 +72,8 @@ PROFILES = [
 def load_coords() -> dict[str, tuple[float, float]]:
     wanted = {HUB, *ROUTES}
     coords = {}
-    with open(DATA_DIR / "reference" / "airports.csv", encoding="utf-8", newline="") as f:
+    path = os.environ.get("SA_AIRPORTS_CSV") or DATA_DIR / "reference" / "airports.csv"
+    with open(path, encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
             if row["iata_code"] in wanted:
                 coords[row["iata_code"]] = (float(row["latitude_deg"]), float(row["longitude_deg"]))

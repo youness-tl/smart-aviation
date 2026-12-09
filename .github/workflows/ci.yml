@@ -1,0 +1,158 @@
+# Intégration continue de Smart Aviation (Phase 8)
+# Chaque push et pull request : qualité du code, tests unitaires + schémas + intégration PostgreSQL, tests Spark,
+# tests des DAG Airflow (dans l'image Airflow du projet), construction de l'image de l'API.
+# Aucune donnée ni secret n'est nécessaire : les tests qui en dépendent restent dans les scripts test-phaseN.ps1.
+name: Smart Aviation CI
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_call:          # réutilisé par cd.yml : pas de déploiement sans CI verte
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  lint:
+    name: Qualité et sécurité du code
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ env.PYTHON_VERSION }}"}
+      - run: pip install flake8==7.0.0 bandit==1.7.9 pyyaml==6.0.1
+      - name: Lint (flake8)
+        # 130 caractères : la convention du projet depuis la Phase 0 (le prompt d'origine proposait 100)
+        run: flake8 src/ tests/ dags/ scripts/ --max-line-length=130
+      - name: Sécurité (bandit, gravité moyenne et plus)
+        run: bandit -r src/ -ll -q
+      - name: Fichiers YAML valides (workflows, Prometheus, Alertmanager, Grafana)
+        run: |
+          python - <<'EOF'
+          import pathlib, sys, yaml
+          files = [*pathlib.Path(".github/workflows").glob("*.yml"), *pathlib.Path("src/monitoring").rglob("*.yml")]
+          for f in files:
+              yaml.safe_load(f.read_text(encoding="utf-8"))
+          print(f"{len(files)} fichiers YAML valides")
+          EOF
+      - name: Aucun secret versionné
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|config\.local$|\.pem$|id_rsa'; then
+            echo "::error::fichier secret suivi par git"; exit 1
+          fi
+
+  test:
+    name: Tests unitaires, schémas et intégration PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_only_password       # base jetable du runner, détruite à la fin du job
+          POSTGRES_DB: smart_aviation               # nom attendu par scripts/init-postgres.sql
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d smart_aviation"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      SA_INTEGRATION: "1"
+      SA_PG_HOST: localhost
+      POSTGRES_DB: smart_aviation
+      POSTGRES_USER: ci_user
+      POSTGRES_PASSWORD: ci_only_password
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Dépendances
+        run: pip install -r requirements.txt pytest-cov==5.0.0
+      - name: Initialiser la base (scripts/init-postgres.sql, comme le conteneur du projet)
+        run: psql -v ON_ERROR_STOP=1 -q -h localhost -U ci_user -d smart_aviation -f scripts/init-postgres.sql
+        env: {PGPASSWORD: ci_only_password}
+      - name: Validation des schémas de données (Pandera, Pydantic)
+        run: python -m pytest tests/test_schemas.py -v
+      - name: Tests unitaires et d'intégration
+        run: >-
+          python -m pytest tests/unit tests/test_schemas.py tests/integration -v
+          --cov=src --cov-report=xml --cov-report=term-missing:skip-covered --junitxml=reports/junit.xml
+      - name: Couverture et résultats
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-and-junit
+          path: |
+            coverage.xml
+            reports/junit.xml
+      - name: Envoi à Codecov (si le secret CODECOV_TOKEN existe)
+        if: ${{ env.CODECOV_TOKEN != '' }}
+        uses: codecov/codecov-action@v4
+        with: {files: coverage.xml, token: "${{ env.CODECOV_TOKEN }}"}
+
+  spark:
+    name: Tests Spark (Silver, Gold)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ env.PYTHON_VERSION }}"}
+      - run: pip install pyspark==3.5.0 pandas==2.2.2 pyarrow==15.0.2 numpy==1.26.4 structlog==24.2.0 pytest==8.2.0
+      - run: python -m pytest tests/spark -v
+
+  dags:
+    name: Tests des DAG Airflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image Airflow du projet
+        run: docker build -t smart-aviation/airflow:ci docker/airflow
+      - name: Chargement des DAG et dépendances entre tâches
+        # connexions déclarées comme dans docker-compose.yml (x-airflow-common), sans mot de passe
+        env:
+          AIRFLOW_CONN_SPARK_LOCAL: '{"conn_type": "spark", "host": "local[*]"}'
+          AIRFLOW_CONN_POSTGRES_DEFAULT: '{"conn_type": "postgres", "host": "postgres", "port": 5432, "schema": "smart_aviation"}'
+        run: >-
+          docker run --rm -v "$PWD:/opt/smart-aviation" -w /opt/smart-aviation
+          -e AIRFLOW__CORE__DAGS_FOLDER=/opt/smart-aviation/dags -e AIRFLOW__CORE__LOAD_EXAMPLES=False
+          -e SA_PROJECT_DIR=/opt/smart-aviation -e AIRFLOW_CONN_SPARK_LOCAL -e AIRFLOW_CONN_POSTGRES_DEFAULT
+          smart-aviation/airflow:ci bash -c "airflow db migrate > /dev/null && python -m pytest tests/dags -v -p no:cacheprovider"
+
+  docker:
+    name: Image de l'API et docker-compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker-compose valide (variables de .env.example)
+        run: cp .env.example .env && docker compose config -q
+      - name: Construction de l'image de l'API (sans publication)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api/Dockerfile
+          tags: smart-aviation/api:ci
+          load: true
+          push: false
+      - name: Démarrage de l'image (import de l'application)
+        run: docker run --rm --entrypoint python smart-aviation/api:ci -c "import src.api.main, src.monitoring.prometheus_exporter; print('ok')"

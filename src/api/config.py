@@ -20,6 +20,7 @@ def _host(service: str) -> str:
 @dataclass(frozen=True)
 class Settings:
     pg_host: str = os.environ.get("SA_PG_HOST", _host("postgres"))
+    pg_port: int = int(os.environ.get("SA_PG_PORT", "5432"))
     pg_db: str = os.environ.get("POSTGRES_DB", "smart_aviation")
     pg_user: str = os.environ.get("POSTGRES_USER", "")
     pg_password: str = field(default=os.environ.get("POSTGRES_PASSWORD", ""), repr=False)

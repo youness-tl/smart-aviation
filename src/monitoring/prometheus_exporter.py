@@ -52,7 +52,7 @@ SCALARS = {   # métrique model_monitoring -> (nom Prometheus, aide)
 def pg_connect():
     import psycopg2
 
-    return psycopg2.connect(host=os.environ.get("SA_PG_HOST", "postgres"), port=5432,
+    return psycopg2.connect(host=os.environ.get("SA_PG_HOST", "postgres"), port=int(os.environ.get("SA_PG_PORT", "5432")),
                             dbname=os.environ["POSTGRES_DB"], user=os.environ["POSTGRES_USER"],
                             password=os.environ["POSTGRES_PASSWORD"], connect_timeout=5)
 
