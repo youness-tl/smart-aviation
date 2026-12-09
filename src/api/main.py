@@ -151,6 +151,34 @@ def predict_route(flight: str, dep: str, arr: str, sched_dep_utc) -> dict:
     return predict_delay(DelayRequest(flight_iata=flight, dep_iata=dep, arr_iata=arr, sched_dep_utc=sched_dep_utc))
 
 
+# ---------------------------------------------------------------- recherche de vols (page d'accueil)
+@app.get("/booking/destinations")
+def booking_destinations():
+    from src.api import booking
+
+    return {"hub": booking.HUB, "destinations": [{"iata": code, "name": name}
+                                                 for code, (name, _) in booking.DESTINATIONS.items()]}
+
+
+@app.get("/booking/offers")
+def booking_offers(dest: str = Query(..., pattern=r"^[A-Z]{3}$"), date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                   classe: str = Query("ECONOMY", pattern="^(ECONOMY|BUSINESS)$")):
+    """Prochains vols CMN -> dest (3 max) avec prix estimé et risque de retard ; ne réserve rien."""
+    from datetime import date as date_cls, datetime, timezone
+
+    from src.api import booking
+
+    if dest not in booking.DESTINATIONS:
+        raise HTTPException(404, f"destination non desservie : {dest}")
+    day = date_cls.fromisoformat(date) if date else None
+    intent = booking.Intent("search", [dest], day, classe)
+    try:
+        result = booking.search(intent, predict_route, datetime.now(timezone.utc))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"programme des vols indisponible : {str(e)[:150]}") from e
+    return {"destination": booking.DESTINATIONS[dest][0], "offers": result.get("offers", []), "synthetic_schedule": True}
+
+
 # ---------------------------------------------------------------- anomalies
 def anomaly_sequence(readings, config: dict) -> tuple[np.ndarray, int, int, list[str]]:
     """Lectures -> séquence (seq_len x capteurs) normalisée ; pas de temps = horodatage ; capteur absent d'un pas =

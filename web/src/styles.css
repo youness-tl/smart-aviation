@@ -211,3 +211,213 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 .offer .dot { vertical-align: middle; margin-right: 2px; }
 .offer-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .offer-price { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ================================================================ thème 2 : style « compagnie aérienne »
+   Clair et aéré : en-tête blanc, menu en petites capitales espacées, grands titres, angles peu arrondis,
+   bouton d'action sombre. Les couleurs de données (statuts, séries) restent celles validées plus haut. */
+:root {
+  --page: #eef1f5;
+  --ink-strong: #13243a;          /* titres et bouton d'action */
+  --accent: #1757ac;              /* marque Smart Aviation */
+  --hero-accent: #1757ac;
+  --radius: 4px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 36, 64, 0.06);
+  --header-bg: rgba(255, 255, 255, 0.92);
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d1117;
+    --surface-1: #161b22;
+    --surface-2: #1c222b;
+    --ink-strong: #e8eef6;
+    --accent: #5aa2f0;
+    --hero-accent: #2f80d8;
+    --header-bg: rgba(13, 17, 23, 0.92);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  }
+}
+
+h1 { font-weight: 300; font-size: 1.9rem; letter-spacing: 0.01em; color: var(--ink-strong); }
+h2 { font-weight: 600; color: var(--ink-strong); }
+.card, .tile, .offer, .msg.assistant { border-radius: var(--radius); }
+.card, .tile { box-shadow: var(--shadow); }
+.tile .value { font-weight: 300; font-size: 2.1rem; color: var(--ink-strong); }
+.tile .label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; }
+button, .button { border-radius: var(--radius); background: var(--ink-strong); color: var(--surface-1); }
+button.secondary { background: var(--surface-1); color: var(--text-primary); }
+input, select, textarea { border-radius: var(--radius); }
+a.button { display: inline-block; text-decoration: none; padding: 8px 16px; font-weight: 600; }
+
+/* ---------------------------------------------------------------- en-tête */
+.topbar {
+  background: var(--header-bg); color: var(--ink-strong); height: 68px; padding: 0 32px; gap: 32px;
+  backdrop-filter: saturate(1.4) blur(8px); border-bottom: 1px solid var(--border);
+}
+.brand { color: var(--ink-strong); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.95rem; }
+.topbar nav { justify-content: flex-end; gap: 6px; }
+.topbar nav a {
+  color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.72rem; font-weight: 600;
+  padding: 10px 12px; border-radius: 0; border-bottom: 2px solid transparent;
+}
+.topbar nav a:hover { background: none; color: var(--ink-strong); }
+.topbar nav a.active { background: none; color: var(--ink-strong); border-bottom-color: var(--accent); }
+.flight-search input {
+  background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); width: 140px;
+  font-size: 0.85rem;
+}
+.flight-search button { background: var(--ink-strong); color: var(--surface-1); border: none; }
+main { max-width: 1280px; padding: 28px 32px; }
+footer { max-width: 1280px; padding: 8px 32px 32px; }
+
+/* ---------------------------------------------------------------- accueil : héro */
+.hero {
+  position: relative; overflow: hidden; min-height: 560px; border-radius: 6px; box-shadow: 0 30px 60px rgba(16, 36, 64, 0.16);
+  display: flex; align-items: center;
+}
+.hero-art { position: absolute; inset: 0; }
+.hero-sea {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse at 78% 18%, rgba(255, 255, 255, 0.55), transparent 45%),
+    repeating-linear-gradient(170deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, #e4edf4 0%, #bcd3e4 30%, #7fa9c8 62%, #457ea8 100%);
+}
+.hero::after {   /* brume claire à gauche : le texte reste lisible */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(244, 247, 250, 0.97) 0%, rgba(244, 247, 250, 0.86) 34%, rgba(244, 247, 250, 0) 62%);
+}
+.hero-plane {
+  position: absolute; right: 4%; top: 50%; width: min(52%, 640px); transform: translateY(-50%) rotate(-62deg);
+  filter: drop-shadow(0 18px 24px rgba(10, 30, 50, 0.25)); animation: float 7s ease-in-out infinite;
+}
+@keyframes float {
+  0%, 100% { transform: translateY(-50%) rotate(-62deg); }
+  50% { transform: translateY(calc(-50% - 10px)) rotate(-61deg); }
+}
+.cloud {
+  position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.85); filter: blur(14px);
+  animation: drift 40s linear infinite;
+}
+.cloud.c1 { width: 180px; height: 70px; right: 8%; bottom: 14%; }
+.cloud.c2 { width: 120px; height: 50px; right: 30%; bottom: 6%; animation-duration: 55s; }
+.cloud.c3 { width: 90px; height: 40px; right: 12%; top: 18%; opacity: 0.7; animation-duration: 65s; }
+.cloud.c4 { width: 220px; height: 80px; right: -4%; bottom: 30%; opacity: 0.6; animation-duration: 50s; }
+@keyframes drift { from { translate: 0 0; } to { translate: -120px 10px; } }
+@media (prefers-reduced-motion: reduce) { .hero-plane, .cloud { animation: none; } }
+
+.hero-content { position: relative; z-index: 2; padding: 56px 48px; max-width: 720px; color: #13243a; }
+.eyebrow { text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.72rem; font-weight: 600; color: var(--accent); margin: 0 0 10px; }
+.hero .eyebrow { color: #1757ac; }
+.hero-title { margin: 0; line-height: 1.02; color: #13243a; }
+.hero-title span { display: block; font-weight: 300; font-size: clamp(1.8rem, 3.4vw, 2.7rem); text-transform: uppercase; letter-spacing: 0.02em; }
+.hero-title strong { display: block; font-weight: 800; font-size: clamp(2.8rem, 6vw, 4.6rem); text-transform: uppercase; letter-spacing: 0.01em; }
+.hero-lead { color: #3d4f64; max-width: 520px; margin: 14px 0 26px; }
+
+.hero-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.hero-tabs button {
+  background: rgba(255, 255, 255, 0.55); color: #5b6b7d; font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.12em; padding: 7px 14px; border: 1px solid rgba(19, 36, 58, 0.08);
+}
+.hero-tabs button.active { background: #ffffff; color: #13243a; }
+.hero-form { display: flex; gap: 4px; align-items: stretch; flex-wrap: wrap; }
+.field {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(19, 36, 58, 0.08); border-radius: var(--radius); min-width: 0; flex: 1.3;
+}
+.field.narrow { flex: 0.9; }
+.field.wide { flex: 3; }
+.field.static { flex: 1.4; background: rgba(255, 255, 255, 0.75); }
+.field > span { text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.64rem; font-weight: 700; color: #13243a; }
+.field select, .field input, .field.static div {
+  border: none; padding: 0; background: transparent; color: #3d4f64; font-size: 0.85rem; min-width: 0; width: 100%;
+}
+.field select:focus, .field input:focus { outline: none; }
+.field:focus-within { border-color: #1757ac; }
+.go {
+  width: 62px; min-height: 58px; display: grid; place-items: center; background: #13243a; color: #fff; padding: 0; border: none;
+}
+.go:hover { background: #1757ac; }
+.hero-error { color: #b3261e; font-size: 0.85rem; margin: 8px 0 0; }
+.quick-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.quick-links a, .quick-links button {
+  display: inline-flex; gap: 18px; align-items: center; background: rgba(255, 255, 255, 0.9); color: #13243a; font-size: 0.78rem;
+  font-weight: 600; padding: 8px 12px; border: 1px solid rgba(19, 36, 58, 0.08); text-decoration: none; border-radius: var(--radius);
+}
+.quick-links span { color: #8796a8; }
+.quick-links a:hover, .quick-links button:hover { background: #fff; color: #1757ac; }
+
+/* ---------------------------------------------------------------- accueil : sections */
+.home-section { margin-top: 44px; }
+.results-anchor { scroll-margin-top: 84px; }
+.results-anchor:empty { display: none; }
+.section-title { font-size: 1.7rem; font-weight: 300; margin: 0 0 18px; text-transform: none; }
+.offer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-bottom: 10px; }
+.offer-card {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
+  display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow);
+}
+.offer-card header { display: flex; justify-content: space-between; align-items: baseline; }
+.offer-card .route { display: flex; align-items: center; gap: 10px; font-size: 1.4rem; font-weight: 300; color: var(--ink-strong); }
+.offer-card .route i { flex: 1; height: 1px; background: var(--axis); position: relative; }
+.offer-card .route i::after { content: "✈"; position: absolute; left: 50%; top: -11px; font-size: 0.9rem; font-style: normal; color: var(--accent); }
+.offer-card footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--grid); }
+.offer-card .price { font-weight: 700; font-size: 1.1rem; color: var(--ink-strong); }
+.offer-card .actions { display: flex; gap: 6px; align-items: center; }
+.offer-card .ghost { font-size: 0.85rem; padding: 8px 6px; text-decoration: none; }
+
+.stats-band {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); background: var(--ink-strong); color: #fff;
+  border-radius: var(--radius); overflow: hidden;
+}
+.stats-band div { padding: 22px 24px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid rgba(255, 255, 255, 0.08); }
+.stats-band b { font-size: 1.9rem; font-weight: 300; }
+.stats-band span { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.75; }
+@media (prefers-color-scheme: dark) { .stats-band { background: #1c2b40; } }
+
+.service-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+.service-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 22px; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--radius); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.service-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.service-card h3 { margin: 4px 0 0; font-size: 1.05rem; color: var(--ink-strong); }
+.service-card p { margin: 0; color: var(--text-secondary); font-size: 0.9rem; flex: 1; }
+.service-icon { color: var(--accent); }
+.service-card .more { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; color: var(--accent); }
+
+.pipeline { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0; }
+.pipeline li {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; background: var(--surface-1); border: 1px solid var(--border);
+  margin: 0 -1px -1px 0; position: relative;
+}
+.pipeline .n { font-size: 0.7rem; font-weight: 700; color: var(--accent); letter-spacing: 0.1em; }
+.pipeline b { color: var(--ink-strong); }
+.pipeline li > span:last-child { font-size: 0.82rem; color: var(--text-secondary); }
+
+.region-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.region h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-secondary); margin: 0 0 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button {
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); font-weight: 500; font-size: 0.85rem;
+  padding: 7px 12px;
+}
+.chips button span { color: var(--text-secondary); font-size: 0.72rem; margin-left: 4px; }
+.chips button:hover { border-color: var(--accent); color: var(--accent); }
+
+@media (max-width: 860px) {
+  .hero { min-height: 0; }
+  .hero-content { padding: 32px 20px; }
+  .hero-plane { width: 70%; right: -14%; top: 22%; opacity: 0.55; }
+  .hero::after { background: linear-gradient(180deg, rgba(244, 247, 250, 0.9), rgba(244, 247, 250, 0.82)); }
+  .field, .field.narrow, .field.static { flex: 1 1 100%; }
+  .go { width: 100%; min-height: 46px; }
+  .topbar { height: auto; }
+}
+
+/* retouches de l'accueil */
+.field.where { flex: 2; }
+.field.static { flex: 1.1; }
+.hero-plane { width: min(44%, 560px); right: 6%; }
+.offer-card .price { white-space: nowrap; }

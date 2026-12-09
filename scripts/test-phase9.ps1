@@ -39,7 +39,7 @@ Write-Host "`n1. Fichiers de la Phase 9" -ForegroundColor Cyan
 foreach ($f in @("web\package.json","web\package-lock.json","web\vite.config.ts","web\Dockerfile","web\nginx.conf",
                  "web\src\App.tsx","web\src\pages\Dashboard.tsx","web\src\pages\Flight.tsx","web\src\pages\Chatbot.tsx",
                  "web\src\pages\AdminMonitoring.tsx","src\api\web.py","src\api\explain.py",
-                 "src\orchestration\airflow_client.py","tests\unit\test_web.py","src\api\booking.py","tests\unit\test_booking.py")) {
+                 "src\orchestration\airflow_client.py","tests\unit\test_web.py","src\api\booking.py","tests\unit\test_booking.py","web\src\pages\Home.tsx","web\src\components\PlaneHero.tsx")) {
     Test-Step $f { Test-Path (Join-Path $root $f) }
 }
 Test-Step "ADMIN_TOKEN documenté dans .env.example et défini dans .env" {
@@ -64,7 +64,7 @@ Test-Step "flake8 (130 car.)" {
 Write-Host "`n4. Conteneur Nginx (sa-web, port 8085)" -ForegroundColor Cyan
 Test-Step "Conteneur sa-web en marche" { (docker inspect -f "{{.State.Running}}" sa-web 2>$null) -eq "true" }
 Test-Step "Santé Nginx (/healthz)" { (Get-Status "/healthz") -eq 200 }
-foreach ($p in @("/dashboard", "/flight/AT700", "/chatbot", "/admin/monitoring")) {
+foreach ($p in @("/", "/dashboard", "/flight/AT700", "/chatbot", "/admin/monitoring")) {
     Test-Step "Route SPA $p servie (index.html)" {
         $r = Invoke-WebRequest -Uri "$web$p" -UseBasicParsing -TimeoutSec 30
         $r.StatusCode -eq 200 -and $r.Content -match '<div id="root">' }
@@ -109,6 +109,14 @@ Test-Step "WebSocket /ws via Nginx : instantané reçu" {
     } until ($res.EndOfMessage)
     $ws.Dispose()
     ($text | ConvertFrom-Json).type -eq "snapshot" }
+
+$dests = Get-Json "/api/booking/destinations"
+Test-Step "Accueil : 20 destinations au départ de CMN" { $dests.hub -eq "CMN" -and @($dests.destinations).Count -eq 20 }
+$tomorrow = (Get-Date).AddDays(1).ToString("yyyy-MM-dd")
+$homeOffers = Get-Json "/api/booking/offers?dest=CDG&date=$tomorrow"
+Test-Step "Accueil : recherche de vols (prix, risque, message de réservation)" {
+    @($homeOffers.offers).Count -ge 1 -and $homeOffers.offers[0].price_mad -gt 0 -and $homeOffers.offers[0].book_message -match 'AT|AF' }
+Test-Step "Accueil : destination non desservie -> 404" { (Get-Status "/api/booking/offers?dest=XXX") -eq 404 }
 
 function Send-Chat([string]$text) {
     $bytes = [Text.Encoding]::UTF8.GetBytes((@{ user_id = 1; message = $text } | ConvertTo-Json -Compress))

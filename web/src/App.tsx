@@ -1,10 +1,11 @@
 import { FormEvent, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { normalizeFlight } from "./lib/format";
 import AdminMonitoring from "./pages/AdminMonitoring";
 import Chatbot from "./pages/Chatbot";
 import Dashboard from "./pages/Dashboard";
 import Flight from "./pages/Flight";
+import Home from "./pages/Home";
 
 function FlightSearch() {
   const [value, setValue] = useState("");
@@ -34,10 +35,11 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        <NavLink to="/dashboard" className="brand">
+        <NavLink to="/" className="brand">
           <img src="/favicon.svg" alt="" width={26} height={26} /> Smart Aviation
         </NavLink>
         <nav aria-label="Navigation principale">
+          <NavLink to="/" end>Accueil</NavLink>
           <NavLink to="/dashboard">Tableau de bord</NavLink>
           <NavLink to="/chatbot">Assistant</NavLink>
           <NavLink to="/admin/monitoring">Supervision</NavLink>
@@ -46,12 +48,12 @@ export default function App() {
       </header>
       <main>
         <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/" element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/flight/:id" element={<Flight />} />
           <Route path="/chatbot" element={<Chatbot />} />
           <Route path="/admin/monitoring" element={<AdminMonitoring />} />
-          <Route path="*" element={<p>Page introuvable. <NavLink to="/dashboard">Retour au tableau de bord</NavLink></p>} />
+          <Route path="*" element={<p>Page introuvable. <NavLink to="/">Retour à l'accueil</NavLink></p>} />
         </Routes>
       </main>
       <footer>

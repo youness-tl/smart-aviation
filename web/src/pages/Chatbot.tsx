@@ -1,6 +1,6 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import { post, type ChatResponse, type FlightOffer } from "../lib/api";
 import { pct } from "../lib/format";
@@ -46,6 +46,8 @@ export default function Chatbot() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const log = useRef<HTMLDivElement>(null);
+  const [params, setParams] = useSearchParams();
+  const asked = useRef(false);
 
   useEffect(() => { setMessages(loadHistory(localStorage, userId)); localStorage.setItem("sa-chat-user", String(userId)); }, [userId]);
   useEffect(() => { saveHistory(localStorage, userId, messages); log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" }); }, [messages, userId, busy]);
@@ -68,6 +70,15 @@ export default function Chatbot() {
       setBusy(false);
     }
   };
+  useEffect(() => {   // question transmise par l'accueil (/chatbot?q=...) : envoyée une seule fois
+    const q = params.get("q");
+    if (q && !asked.current) {
+      asked.current = true;
+      setParams({}, { replace: true });
+      send(q);
+    }
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const submit = (e: FormEvent) => { e.preventDefault(); send(input); };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }

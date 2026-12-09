@@ -87,7 +87,7 @@ try {
 Write-Step "6. Récapitulatif"
 docker compose ps --format "table {{.Name}}\t{{.State}}\t{{.Status}}" 2>$null | Select-String -NotMatch "init"
 Write-Host ""
-Write-Host "  Site web .......... http://localhost:8085" -ForegroundColor White
+Write-Host "  Site web (accueil)  http://localhost:8085" -ForegroundColor White
 Write-Host "  API (Swagger) ..... http://localhost:8000/docs"
 Write-Host "  Grafana ........... http://localhost:3000"
 Write-Host "  Airflow ........... http://localhost:8082"
@@ -99,7 +99,7 @@ Write-Host "  Superset .......... http://localhost:8088"
 Write-Host "  (identifiants et jeton de la page Supervision : fichier .env)" -ForegroundColor Gray
 
 if (-not $NoBrowser) {
-    foreach ($u in @("http://localhost:8085/dashboard", "http://localhost:8085/flight/AT700", "http://localhost:8085/chatbot",
+    foreach ($u in @("http://localhost:8085/", "http://localhost:8085/dashboard", "http://localhost:8085/flight/AT700", "http://localhost:8085/chatbot",
                      "http://localhost:8085/admin/monitoring", "http://localhost:8000/docs", "http://localhost:5000",
                      "http://localhost:8082")) {
         Start-Process $u
