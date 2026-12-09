@@ -208,89 +208,104 @@ def cmd_promote(args) -> int:
 
 
 def drift_frames(args):
-    """Référence = période d'entraînement ; courant = prédictions de l'API du jour ds (table predictions, Phase 6),
-    à défaut les --window derniers jours des features Gold (= la période de test, jamais vue à l'entraînement)."""
+    """Référence = période d'entraînement (étiquetée).
+    Courant = les --window derniers jours des features Gold (période de test, jamais vue à l'entraînement, étiquetée :
+    sert à l'AUC « en production » et à la dérive de la cible) ; s'il y a au moins --min-api-rows prédictions de l'API
+    le jour ds (table predictions, Phase 6), la dérive des features est mesurée sur elles (non étiquetées)."""
     import pandas as pd
 
     from src.ml import common
+    from src.monitoring.drift_report import PREDICTION, TARGET
     from src.processing.feature_contract import FEATURE_COLUMNS
 
     df = common.load_features()
-    split = common.temporal_split(df)
-    reference = split.train
-    if "flight_date" in df:
-        cutoff = sorted(df["flight_date"].unique())[-args.window]
-        reference = reference[reference["flight_date"] < cutoff]
-    current, source = None, "gold"
+    days = sorted(df["flight_date"].unique())[-args.window:]
+    reference = common.temporal_split(df).train
+    reference = reference[reference["flight_date"] < days[0]]
+    labelled = df[df["flight_date"].isin(days)]
+    api = None
     try:   # Phase 6 : l'API écrit ses prédictions (features + proba) dans PostgreSQL
         with pg_connect() as conn:
-            current = pd.read_sql("SELECT * FROM predictions WHERE created_at::date = %(d)s", conn,
-                                  params={"d": args.ds})
-        source = "api_predictions"
+            api = pd.read_sql("SELECT * FROM predictions WHERE created_at::date = %(d)s", conn, params={"d": args.ds})
     except Exception:   # noqa: BLE001 - table absente avant la Phase 6
-        current = None
-    if current is None or current.empty or not set(FEATURE_COLUMNS) <= set(current.columns):
-        days = sorted(df["flight_date"].unique())[-args.window:]
-        current, source = df[df["flight_date"].isin(days)], f"gold_last_{len(days)}_days"
-    if args.sample and len(reference) > args.sample:
-        reference = reference.sample(args.sample, random_state=42)
+        api = None
+    if api is not None and (len(api) < args.min_api_rows or not set(FEATURE_COLUMNS) <= set(api.columns)):
+        api = None
     model, _ = local_model()
-    frames = []
-    for part in (reference, current):
-        out = common.X(part).drop(columns=list(DRIFT_EXCLUDED))
-        out["prediction"] = model.predict_proba(common.X(part))[:, 1]
-        frames.append(out)
-    return frames[0], frames[1], source, str(current["flight_date"].max()) if "flight_date" in current else args.ds
+
+    def prepare(part, keep_target):
+        if args.sample and len(part) > args.sample:
+            part = part.sample(args.sample, random_state=42)
+        out = common.X(part).copy()
+        for c in ("flight_date",) + ((TARGET,) if keep_target else ()):
+            out[c] = part[c].values if c in part else None
+        out[PREDICTION] = model.predict_proba(common.X(part))[:, 1]
+        return out
+
+    api_frame = prepare(api, False) if api is not None else None
+    return prepare(reference, True), prepare(labelled, True), api_frame, f"{days[0]}..{days[-1]}"
 
 
-def cmd_drift_report(args) -> int:
-    from evidently import ColumnMapping
-    from evidently.metric_preset import DataDriftPreset
-    from evidently.report import Report
-
-    from src.processing.feature_contract import CATEGORICAL_FEATURES, NUMERIC_FEATURES
-
-    reference, current, source, current_day = drift_frames(args)
-    report = Report(metrics=[DataDriftPreset()])
-    report.run(reference_data=reference, current_data=current,
-               column_mapping=ColumnMapping(
-                   numerical_features=[c for c in NUMERIC_FEATURES if c not in DRIFT_EXCLUDED] + ["prediction"],
-                   categorical_features=CATEGORICAL_FEATURES))
-    dataset = next(m["result"] for m in report.as_dict()["metrics"] if m["metric"] == "DatasetDriftMetric")
-    columns = next(m["result"] for m in report.as_dict()["metrics"] if m["metric"] == "DataDriftTable")
-    drifted = sorted(c for c, r in columns["drift_by_columns"].items() if r["drift_detected"])
-    uri = upload_report(report, f"drift/{args.ds}/delay_classifier.html")
-    result = {"ds": args.ds, "source": source, "current_day": current_day, "n_reference": len(reference),
-              "n_current": len(current), "share_drifted": dataset["share_of_drifted_columns"],
-              "n_drifted": dataset["number_of_drifted_columns"], "drifted_columns": drifted,
-              "prediction_drift": "prediction" in drifted, "report": uri}
+def store_monitoring(rows) -> None:
+    """rows : (run_date, metric, value, details) -> model_monitoring (UPSERT, idempotent)."""
     with pg_connect() as conn, conn.cursor() as cur:
         cur.execute(MONITORING_DDL)
-        for metric, value in (("share_drifted_columns", result["share_drifted"]),
-                              ("n_drifted_columns", result["n_drifted"]),
-                              ("prediction_drift", float(result["prediction_drift"])),
-                              ("n_current_rows", result["n_current"])):
+        for run_date, metric, value, details in rows:
             cur.execute("""INSERT INTO model_monitoring (run_date, model_name, metric, value, details)
                            VALUES (%s, %s, %s, %s, %s)
                            ON CONFLICT (run_date, model_name, metric)
                            DO UPDATE SET value = EXCLUDED.value, details = EXCLUDED.details, created_at = NOW()""",
-                        (args.ds, CLASSIFIER, metric, value, json.dumps(result)))
+                        (run_date, CLASSIFIER, metric, value, json.dumps(details, default=str)))
+
+
+def cmd_drift_report(args) -> int:
+    from src.monitoring import drift_report as dr
+    from src.processing.feature_contract import CATEGORICAL_FEATURES, NUMERIC_FEATURES
+
+    reference, labelled, api, period = drift_frames(args)
+    numerical = [c for c in NUMERIC_FEATURES if c not in DRIFT_EXCLUDED]
+    current, source = (api, "api_predictions") if api is not None else (labelled, f"gold {period}")
+    metrics, report = dr.generate_daily_report(reference, current, None, numerical, CATEGORICAL_FEATURES)
+    uri = upload_report(report, f"drift/{args.ds}/delay_classifier.html")
+    if api is not None:   # l'AUC et la dérive de la cible viennent toujours des vols étiquetés
+        metrics["auc"] = dr.roc_auc(labelled[dr.TARGET], labelled[dr.PREDICTION])
+        metrics["daily_auc"] = dr.daily_auc(labelled)
+        metrics["alerts"] = [a.__dict__ for a in dr.alerts_for(metrics)]
+        metrics["alert_level"] = dr.alert_level(dr.alerts_for(metrics))
+    result = {"ds": args.ds, "source": source, "labelled_period": period, "report": uri,
+              "share_drifted": metrics["drift_score"], "n_drifted": metrics["n_drifted_features"], **metrics}
+    rows = [(args.ds, name, value, result) for name, value in (
+        ("share_drifted_columns", metrics["drift_score"]), ("n_drifted_columns", metrics["n_drifted_features"]),
+        ("prediction_drift", float(metrics["prediction_drift"])), ("n_current_rows", metrics["n_current"]),
+        ("max_null_rate", metrics["max_null_rate"]), ("alert_level", metrics["alert_level"]),
+        ("auc", metrics.get("auc")), ("target_drift", float(metrics.get("target_drift", False))),
+        ("delay_rate", metrics.get("delay_rate")))]
+    rows += [(args.ds, f"feature_drift:{c}", f["score"], {"drifted": f["drifted"], "test": f["test"]})
+             for c, f in metrics["feature_drift"].items()]
+    rows += [(day, "auc_daily", auc, {"source": "gold", "computed_on": args.ds})
+             for day, auc in metrics.get("daily_auc", {}).items()]
+    store_monitoring(rows)
     write_state("drift", result)
-    log.info("drift_report", **{k: v for k, v in result.items() if k != "drifted_columns"}, drifted=drifted[:10])
+    log.info("drift_report", source=source, drift=metrics["drift_score"], n_drifted=metrics["n_drifted_features"],
+             auc=metrics.get("auc"), alerts=[a["name"] for a in metrics["alerts"]], report=uri)
     return 0
 
 
 def cmd_drift_alert(args) -> int:
+    """Notifie si la dérive dépasse le seuil OU si le rapport a levé une alerte rouge / qualité ; SKIP sinon."""
     result = read_state("drift")
     if not result:
         log.error("no_drift_state")
         return 1
-    if not drift_detected(result["share_drifted"], args.threshold):
+    serious = [a for a in result.get("alerts", []) if a["severity"] in ("rouge", "qualite")]
+    if not drift_detected(result["share_drifted"], args.threshold) and not serious:
         log.info("no_drift", share=result["share_drifted"], threshold=args.threshold)
         return SKIP
-    message = (f"Dérive détectée le {result['ds']} : {result['share_drifted']:.0%} des colonnes "
-               f"({', '.join(result['drifted_columns'][:8])}). Rapport : {result['report']}")
-    insert_notification("drift", args.run_id, message)
+    lines = [f"Surveillance du {result['ds']} : dérive {result['share_drifted']:.0%} des colonnes"
+             + (f" ({', '.join(result['drifted_columns'][:8])})" if result["drifted_columns"] else "")]
+    lines += [f"[{a['severity'].upper()}] {a['name']} : {a['message']}" for a in result.get("alerts", [])]
+    lines.append(f"Rapport : {result['report']}")
+    insert_notification("drift", args.run_id, "\n".join(lines))
     return 0
 
 
@@ -406,6 +421,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--ds", default=today)
     s.add_argument("--sample", type=int, default=50_000, help="taille max. de la référence (mémoire)")
     s.add_argument("--window", type=int, default=7, help="jours Gold récents comparés à la référence")
+    s.add_argument("--min-api-rows", type=int, default=200, help="prédictions de l'API nécessaires pour les utiliser")
     s.set_defaults(fn=cmd_drift_report)
     s = sub.add_parser("drift-alert")
     s.add_argument("--threshold", type=float, default=0.3)

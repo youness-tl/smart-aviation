@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: smart-aviation
+    folder: Smart Aviation
+    type: file
+    allowUiUpdates: false
+    options: {path: /etc/grafana/dashboards}

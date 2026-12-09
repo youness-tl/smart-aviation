@@ -1,5 +1,6 @@
 # ============================================================
-#  Smart Aviation — Infrastructure (Phase 1 : 15 services + 3 init ; Phase 6 : api ; option : ollama + 1 init)
+#  Smart Aviation — Infrastructure (Phase 1 : 15 services + 3 init ; Phase 6 : api ; Phase 7 : prometheus,
+#  alertmanager, monitoring-exporter ; option : ollama + 1 init)
 #  RAM conseillée : 16 Go alloués à Docker Desktop
 # ============================================================
 
@@ -342,6 +343,46 @@ services:
         condition: service_healthy
     networks: [net-app]
 
+  # ---------------- Surveillance ML (Phase 7) ----------------
+  monitoring-exporter:            # qualité ML lue dans PostgreSQL -> :8001/metrics ; webhook d'Alertmanager
+    image: smart-aviation/api:1.0   # même image que l'API (psycopg2, prometheus-client), autre commande
+    container_name: sa-monitoring-exporter
+    command: ["python", "-m", "src.monitoring.prometheus_exporter"]
+    env_file: .env
+    environment:
+      SA_PG_HOST: postgres
+    ports: ["8001:8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [net-app]
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: sa-prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d",
+              "--web.enable-lifecycle"]
+    ports: ["9090:9090"]
+    volumes:
+      - ./src/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./src/monitoring/alertmanager_rules.yml:/etc/prometheus/rules/alertmanager_rules.yml:ro
+      - prometheus-data:/prometheus
+    depends_on: [monitoring-exporter, alertmanager]
+    networks: [net-app]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: sa-alertmanager
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    ports: ["9093:9093"]
+    volumes: [./src/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
+    networks: [net-app]
+
   # ---------------- Visualisation ----------------
   grafana:
     image: grafana/grafana:latest
@@ -349,8 +390,16 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD}
+      # lus par la source de données PostgreSQL provisionnée (historique de model_monitoring)
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports: ["3000:3000"]
-    volumes: [grafana-data:/var/lib/grafana]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./src/monitoring/grafana_provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./src/monitoring/grafana_provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./src/monitoring/grafana_dashboards:/etc/grafana/dashboards:ro
     networks: [net-app]
 
   superset:
@@ -387,3 +436,4 @@ volumes:
   minio-data:
   airflow-logs:
   grafana-data:
+  prometheus-data:

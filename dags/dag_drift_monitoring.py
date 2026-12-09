@@ -1,12 +1,17 @@
-"""Surveillance de la dérive (08:00 UTC) : rapport Evidently, métriques dans PostgreSQL, alerte au-delà du seuil.
+"""Surveillance de la qualité ML (08:00 UTC) : rapport Evidently, métriques dans PostgreSQL, alerte.
 
   drift_report -> drift_alert
 
-- Référence : période d'entraînement du modèle ; courant : prédictions de l'API de J-1 (table predictions, Phase 6),
-  à défaut le dernier jour des features Gold.
-- Rapport HTML : s3://gold/reports/drift/<ds>/ ; métriques : table model_monitoring (lue par Grafana).
-- drift_alert est SKIPPED si la part de colonnes en dérive <= Variable drift_threshold (0.3 par défaut).
+- drift_report (src/monitoring/drift_report.py) : DataDriftPreset + DataQualityPreset + TargetDriftPreset.
+  Référence : période d'entraînement ; courant : les 7 derniers jours des features Gold (étiquetés : AUC « en
+  production » jour par jour, dérive de la cible), ou les prédictions de l'API du jour s'il y en a au moins 200.
+- Rapport HTML : s3://gold/reports/drift/<ds>/ ; métriques : table model_monitoring, exposées à Prometheus par
+  monitoring-exporter:8001 et affichées dans Grafana (tableau de bord « Smart Aviation — Qualité ML »).
+- drift_alert notifie si la dérive dépasse la Variable drift_threshold (0.3 par défaut) ou si le rapport lève une
+  alerte rouge (dérive > 0,5, AUC < 0,75) ou qualité (valeurs manquantes > 5 %) ; SKIPPED sinon.
+  Les mêmes seuils existent côté Prometheus (src/monitoring/alertmanager_rules.yml) -> Alertmanager.
 """
+
 from datetime import datetime
 
 from airflow import DAG
