@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS passagers (
 
 CREATE TABLE IF NOT EXISTS vols (
     id              SERIAL PRIMARY KEY,
-    numero_vol      VARCHAR(20) UNIQUE,
+    numero_vol      VARCHAR(20),
     compagnie       VARCHAR(100),
     aeroport_dep    VARCHAR(10),
     aeroport_arr    VARCHAR(10),
@@ -73,7 +73,9 @@ CREATE TABLE IF NOT EXISTS vols (
     heure_arr       TIMESTAMP,
     statut          VARCHAR(30) DEFAULT 'ON_TIME',
     retard_minutes  INTEGER DEFAULT 0,
-    updated_at      TIMESTAMP DEFAULT NOW()
+    updated_at      TIMESTAMP DEFAULT NOW(),
+    -- un numéro de vol revient chaque jour : unique par départ (Phase 6, programme des vols)
+    CONSTRAINT vols_numero_vol_dep_key UNIQUE (numero_vol, heure_dep)
 );
 
 CREATE TABLE IF NOT EXISTS reservations (

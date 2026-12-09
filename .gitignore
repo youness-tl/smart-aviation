@@ -57,3 +57,9 @@ Thumbs.db
 *.log
 logs/
 /models
+
+# Cache des modèles d'embeddings (fastembed)
+.cache/
+# Fichiers techniques de Spark (sommes de contrôle, marqueurs de fin)
+data/**/*.crc
+data/**/_SUCCESS

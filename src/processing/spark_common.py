@@ -19,6 +19,36 @@ SILVER = os.environ.get("SA_SILVER_PATH", "s3a://silver")
 GOLD = os.environ.get("SA_GOLD_PATH", "s3a://gold")
 
 
+def share_local(path) -> None:
+    """Rend une sortie locale (data/...) modifiable par tous : les jobs tournent sous deux utilisateurs différents
+    (jovyan uid 1000 dans Jupyter, airflow uid 50000 dans Airflow) sur le même dossier monté. Ignore ce qui
+    appartient à l'autre utilisateur (seul le propriétaire peut changer les droits)."""
+    from pathlib import Path
+
+    root = Path(str(path).removeprefix("file://"))
+    if not root.exists():
+        return
+    for p in [root, *root.rglob("*")] if root.is_dir() else [root]:
+        try:
+            p.chmod(0o777 if p.is_dir() else 0o666)
+        except OSError:
+            pass
+
+
+def write_text_shared(path, text: str) -> None:
+    """Écrit un fichier par remplacement atomique (il suffit de pouvoir écrire dans le dossier, même si l'ancien
+    fichier appartient à l'autre utilisateur), puis le rend modifiable par tous."""
+    import os
+    from pathlib import Path
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    share_local(path.parent)
+
+
 def spark_session(app_name: str, **extra_conf):
     from pyspark.sql import SparkSession
 

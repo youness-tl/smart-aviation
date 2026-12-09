@@ -3,6 +3,8 @@
   stream_bronze -> stream_silver ─┐
   bronze_batch  -> silver_batch  ─┴─> gold -> register_dataset ─┐
                                           └─> export_features -> validate ─┴─> train -> evaluate -> promote -> notify
+  stream_silver -> segmentation (K-Means + ALS) ─┐
+  export_features ───────────────────────────────┴─> serving (tables PostgreSQL de l'API) -> notify
   notify_failure (si une tâche échoue)
 
 Seuil de promotion : Variable Airflow promotion_min_auc (0.80 par défaut, cahier des charges). Un modèle sous le seuil
@@ -35,6 +37,8 @@ with DAG(
     register_dataset = python_task("register_dataset", "src.processing.register_dataset")
     export_features = spark_job("export_features", "src/ml/export_features.py")
     validate = python_task("validate", "src.orchestration.tasks validate")
+    segmentation = spark_job("segmentation", "src/ml/passenger_segmentation.py")
+    serving = python_task("serving", "src.serving.build_serving")
     train = python_task("train", "src.ml.delay_classifier", execution_timeout=timedelta(hours=2))
     evaluate = python_task("evaluate", "src.orchestration.tasks evaluate --ds {{ ds }}")
     promote = python_task(
@@ -54,6 +58,8 @@ with DAG(
     bronze_batch >> silver_batch
     [stream_silver, silver_batch] >> gold >> [register_dataset, export_features]
     export_features >> validate
+    stream_silver >> segmentation
+    [export_features, segmentation] >> serving >> notify
     [register_dataset, validate] >> train >> evaluate >> promote >> notify
     [stream_bronze, stream_silver, bronze_batch, silver_batch, gold, register_dataset, export_features, validate,
-     train, evaluate, promote] >> notify_failure
+     train, evaluate, promote, segmentation, serving] >> notify_failure

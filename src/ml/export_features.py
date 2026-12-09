@@ -7,7 +7,7 @@ Lancement : scripts/spark-job.ps1 src/ml/export_features.py
 """
 import sys
 
-from src.processing.spark_common import DATA_DIR, GOLD, spark_session
+from src.processing.spark_common import DATA_DIR, GOLD, share_local, spark_session
 
 OUTPUT = f"{DATA_DIR}/processed/features_ml"
 
@@ -17,6 +17,7 @@ def main() -> int:
     df = spark.read.format("delta").load(f"{GOLD}/features_ml").drop("year", "month")
     df.orderBy("flight_date", "sched_dep_utc", "flight_number").coalesce(4) \
         .write.mode("overwrite").parquet(OUTPUT)
+    share_local(OUTPUT)
     print(f"EXPORT features_ml rows={spark.read.parquet(OUTPUT).count()} path={OUTPUT}")
     spark.stop()
     return 0

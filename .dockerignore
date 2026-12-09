@@ -1,0 +1,8 @@
+# Contexte de construction de l'image API (racine du projet) : seulement src/, docs/knowledge/ et airports.csv
+*
+!src/
+!docs/knowledge/
+!docker/api/requirements-api.txt
+!data/reference/airports.csv
+**/__pycache__
+**/*.pyc

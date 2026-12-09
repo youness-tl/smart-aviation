@@ -25,9 +25,18 @@ pathspec==0.12.1
 boto3==1.43.117
 botocore==1.43.117
 
-# --- API ---
+# --- API (Phase 6) ---
 fastapi==0.111.0
 uvicorn==0.30.0
+prometheus-client==0.20.0
+# TestClient de FastAPI
+httpx==0.27.0
+# Embeddings RAG en ONNX (sans PyTorch) ; onnx 1.16 garde protobuf 4 pour TensorFlow 2.16 et mlflow 2.14
+fastembed==0.3.6
+onnxruntime==1.18.1
+onnx==1.16.1
+protobuf==4.25.3
+ml-dtypes==0.3.2
 
 # --- Données et ML (mlflow 2.14 exige pyarrow < 16) ---
 pandas==2.2.2

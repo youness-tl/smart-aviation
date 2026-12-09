@@ -1,5 +1,5 @@
 # ============================================================
-#  Smart Aviation — Phase 1 : Infrastructure (15 services + 3 init)
+#  Smart Aviation — Infrastructure (Phase 1 : 15 services + 3 init ; Phase 6 : api ; option : ollama + 1 init)
 #  RAM conseillée : 16 Go alloués à Docker Desktop
 # ============================================================
 
@@ -288,6 +288,60 @@ services:
       airflow-init:
         condition: service_completed_successfully
 
+  # ---------------- API et LLM (Phase 6) ----------------
+  # LLM : par défaut l'Ollama installé sous Windows (GPU, modèle qwen3.5:4b), joint via host.docker.internal.
+  # Sans Ollama sur l'hôte : docker compose --profile ollama-docker up -d ollama ollama-init
+  #   puis OLLAMA_URL=http://ollama:11434 et OLLAMA_MODEL=qwen2.5:1.5b dans .env
+  ollama:
+    profiles: ["ollama-docker"]
+    image: ollama/ollama:0.5.7
+    container_name: sa-ollama
+    ports: ["11434:11434"]
+    volumes: [ollama-data:/root/.ollama]
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      retries: 10
+      start_period: 20s
+    networks: [net-app]
+
+  ollama-init:
+    profiles: ["ollama-docker"]
+    image: ollama/ollama:0.5.7
+    container_name: sa-ollama-init
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["ollama", "pull", "qwen2.5:1.5b"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks: [net-app]
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    image: smart-aviation/api:1.0
+    container_name: sa-api
+    env_file: .env
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
+      SA_PG_HOST: postgres
+      SA_MLFLOW_URI: http://mlflow:5000
+      SA_S3_ENDPOINT_URL: http://minio:9000
+    ports: ["8000:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./data/raw/airlabs:/app/data/raw/airlabs   # compteur de quota AirLabs partagé avec le producteur
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    networks: [net-app]
+
   # ---------------- Visualisation ----------------
   grafana:
     image: grafana/grafana:latest
@@ -328,6 +382,7 @@ networks:
 
 volumes:
   spark-ivy:
+  ollama-data:
   postgres-data:
   minio-data:
   airflow-logs:

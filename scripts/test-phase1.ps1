@@ -63,7 +63,8 @@ Test-Step "wal_level = logical (pour Debezium)" {
     (docker exec sa-postgres psql -U aviation_user -d smart_aviation -tAc "SHOW wal_level") -eq "logical"
 }
 Test-Step "3 vols de test inseres" {
-    [int](docker exec sa-postgres psql -U aviation_user -d smart_aviation -tAc "SELECT count(*) FROM vols") -eq 3
+    # La Phase 6 ajoute le programme simule (vols CMN) : on verifie les 3 vols de depart
+    [int](docker exec sa-postgres psql -U aviation_user -d smart_aviation -tAc "SELECT count(*) FROM vols WHERE numero_vol IN ('AT204','AT501','AF123')") -eq 3
 }
 
 Write-Host "`n4. Kafka" -ForegroundColor Cyan

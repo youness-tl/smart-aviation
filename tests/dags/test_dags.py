@@ -60,6 +60,8 @@ def test_daily_pipeline_order(dagbag):
         assert after in downstream(before), f"{before} -> {after}"
     assert "train" in downstream("register_dataset") and "gold" in downstream("stream_silver")
     assert dag.get_task("notify_failure").trigger_rule == "one_failed"
+    assert "serving" in downstream("segmentation") and "serving" in downstream("export_features")
+    assert "notify" in downstream("serving")
 
 
 def test_spark_tasks_use_local_connection(dagbag):
@@ -67,7 +69,7 @@ def test_spark_tasks_use_local_connection(dagbag):
 
     spark = [t for t in dagbag.get_dag("dag_daily_pipeline").tasks if isinstance(t, SparkSubmitOperator)]
     assert {t.task_id for t in spark} == {"stream_bronze", "stream_silver", "bronze_batch", "silver_batch", "gold",
-                                          "export_features"}
+                                          "export_features", "segmentation"}
     for t in spark:
         assert t._conn_id == "spark_local" and "delta-spark" in t.packages
         assert os.path.exists(t.application), t.application
