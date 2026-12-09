@@ -194,7 +194,7 @@ def chat(req: ChatRequest):
         p = predict_delay(DelayRequest(flight_iata=code))
         return {**p, "sched_dep_utc": p["sched_dep_utc"].strftime("%Y-%m-%d %H:%M")}
 
-    result = rag_service.answer(req.user_id, req.message, predict_code)
+    result = rag_service.answer(req.user_id, req.message, predict_code, route_predict_fn=predict_route)
     CHAT_MODEL.labels(result["model"]).inc()
     return result
 

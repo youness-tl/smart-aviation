@@ -1,14 +1,44 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { post, type ChatResponse } from "../lib/api";
+import { Link } from "react-router-dom";
+import remarkGfm from "remark-gfm";
+import { post, type ChatResponse, type FlightOffer } from "../lib/api";
+import { pct } from "../lib/format";
 import { clearHistory, loadHistory, saveHistory, type ChatMessage } from "../lib/chatStorage";
 
 const SUGGESTIONS = [
+  "Je veux un billet pour Paris demain",
   "Mon vol AT700 est-il retardé ?",
   "Mon vol a 4 heures de retard, ai-je droit à une indemnisation ?",
   "Ma valise est arrivée abîmée, que faire ?",
   "Quelles destinations me recommandez-vous ?",
 ];
+
+/** Quand les vols sont affichés en cartes, on retire leur liste (« - **AT700** … ») du texte pour ne pas la répéter. */
+function withoutOfferList(text: string): string {
+  return text.split("\n").filter((line) => !/^- \*\*[A-Z0-9]{2}\d{1,4}\*\*/.test(line)).join("\n");
+}
+
+function OfferCard({ offer, disabled, onBook }: { offer: FlightOffer; disabled: boolean; onBook: () => void }) {
+  const risk = offer.delay_probability;
+  const level = risk === undefined ? "neutral" : risk >= 0.6 ? "critical" : risk >= 0.3 ? "warning" : "good";
+  return (
+    <div className="offer">
+      <div className="offer-main">
+        <strong>{offer.flight}</strong> <span className="muted">CMN → {offer.arr_iata}</span>
+        <div className="small">{offer.destination} · départ {offer.sched_dep_local}</div>
+        <div className="small muted">
+          <i className={`dot ${level}`} /> risque de retard {risk === undefined ? "inconnu" : pct(risk)}
+          {" · "}{offer.classe === "BUSINESS" ? "Affaires" : "Économie"}
+        </div>
+      </div>
+      <div className="offer-side">
+        <div className="offer-price">{Math.round(offer.price_mad).toLocaleString("fr-FR")} MAD</div>
+        <button onClick={onBook} disabled={disabled}>Réserver</button>
+      </div>
+    </div>
+  );
+}
 
 export default function Chatbot() {
   const [userId, setUserId] = useState(() => Number(localStorage.getItem("sa-chat-user") ?? 1) || 1);
@@ -29,7 +59,8 @@ export default function Chatbot() {
     try {
       const r = await post<ChatResponse>("/chat", { user_id: userId, message });
       setMessages((m) => [...m, { role: "assistant", content: r.response, at: new Date().toISOString(),
-                                  model: r.model, sources: r.sources }]);
+                                  model: r.model, sources: r.sources, offers: r.offers, booking: r.booking,
+                                  suggestions: r.suggestions }]);
     } catch (e) {
       setMessages((m) => [...m, { role: "assistant", content: `Désolé, l'assistant ne répond pas (${(e as Error).message}).`,
                                   at: new Date().toISOString(), error: true }]);
@@ -71,11 +102,35 @@ export default function Chatbot() {
           )}
           {messages.map((m, i) => (
             <div key={i} className={`msg ${m.role}${m.error ? " error" : ""}`}>
-              {m.role === "assistant" ? <ReactMarkdown>{m.content}</ReactMarkdown> : m.content}
+              {m.role === "assistant"
+                ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.offers?.length ? withoutOfferList(m.content) : m.content}</ReactMarkdown>
+                : m.content}
+              {m.offers && m.offers.length > 0 && (
+                <div className="offers">
+                  {m.offers.map((o) => (
+                    <OfferCard key={o.vol_id} offer={o} disabled={busy || i !== messages.length - 1}
+                               onBook={() => send(o.book_message)} />
+                  ))}
+                </div>
+              )}
+              {m.booking && !m.booking.cancelled && (
+                <div className="small" style={{ marginTop: 8 }}>
+                  <Link to={`/flight/${m.booking.flight}`}>Suivre le risque de retard du vol {m.booking.flight} →</Link>
+                </div>
+              )}
+              {m.suggestions && m.suggestions.length > 0 && i === messages.length - 1 && (
+                <div className="suggestions" style={{ marginTop: 10 }}>
+                  {m.suggestions.map((s) => (
+                    <button key={s} className="secondary small" disabled={busy} onClick={() => send(s)}>{s}</button>
+                  ))}
+                </div>
+              )}
               {m.role === "assistant" && !m.error && (
                 <div className="meta">
                   {m.sources?.length ? <>Sources : {[...new Set(m.sources.map((s) => s.title))].join(" · ")}<br /></> : null}
-                  {m.model === "fallback" ? "Réponse de secours (LLM indisponible)" : `Modèle ${m.model}`}
+                  {m.model === "fallback" ? "Réponse de secours (LLM indisponible)"
+                    : m.model === "reservation" ? "Service de réservation (données simulées, sans paiement)"
+                      : `Modèle ${m.model}`}
                 </div>
               )}
             </div>

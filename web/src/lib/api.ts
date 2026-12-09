@@ -117,11 +117,42 @@ export interface ChatSource {
   similarity: number;
 }
 
+export interface FlightOffer {
+  vol_id: number;
+  flight: string;
+  airline: string;
+  dep_iata: string;
+  arr_iata: string;
+  destination: string;
+  sched_dep_utc: string;
+  sched_dep_local: string;
+  classe: "ECONOMY" | "BUSINESS";
+  price_mad: number;
+  book_message: string;
+  delay_probability?: number;
+  delay_predicted?: boolean;
+}
+
+export interface Booking {
+  reference: string;
+  flight: string;
+  arr_iata?: string;
+  sched_dep_utc?: string;
+  classe?: string;
+  seat?: string;
+  price_mad?: number;
+  created?: boolean;
+  cancelled?: boolean;
+}
+
 export interface ChatResponse {
   response: string;
   sources: ChatSource[];
   model: string;
   latency_ms: number;
+  offers?: FlightOffer[];
+  booking?: Booking | null;
+  suggestions?: string[];
 }
 
 export interface WebConfig {

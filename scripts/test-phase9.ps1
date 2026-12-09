@@ -39,7 +39,7 @@ Write-Host "`n1. Fichiers de la Phase 9" -ForegroundColor Cyan
 foreach ($f in @("web\package.json","web\package-lock.json","web\vite.config.ts","web\Dockerfile","web\nginx.conf",
                  "web\src\App.tsx","web\src\pages\Dashboard.tsx","web\src\pages\Flight.tsx","web\src\pages\Chatbot.tsx",
                  "web\src\pages\AdminMonitoring.tsx","src\api\web.py","src\api\explain.py",
-                 "src\orchestration\airflow_client.py","tests\unit\test_web.py")) {
+                 "src\orchestration\airflow_client.py","tests\unit\test_web.py","src\api\booking.py","tests\unit\test_booking.py")) {
     Test-Step $f { Test-Path (Join-Path $root $f) }
 }
 Test-Step "ADMIN_TOKEN documenté dans .env.example et défini dans .env" {
@@ -56,8 +56,8 @@ Test-Step "Build de production (vite build)" { npx vite build 2>$null | Out-Null
 Pop-Location
 
 Write-Host "`n3. Backend (tests Python)" -ForegroundColor Cyan
-Test-Step "tests/unit/test_web.py (explication, compteurs, admin, verdict)" {
-    & $py -m pytest tests/unit/test_web.py -q -p no:cacheprovider 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
+Test-Step "tests/unit/test_web.py + test_booking.py (explication, admin, réservation)" {
+    & $py -m pytest tests/unit/test_web.py tests/unit/test_booking.py -q -p no:cacheprovider 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 Test-Step "flake8 (130 car.)" {
     & $py -m flake8 src tests dags scripts --max-line-length=130 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 
@@ -109,6 +109,26 @@ Test-Step "WebSocket /ws via Nginx : instantané reçu" {
     } until ($res.EndOfMessage)
     $ws.Dispose()
     ($text | ConvertFrom-Json).type -eq "snapshot" }
+
+function Send-Chat([string]$text) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes((@{ user_id = 1; message = $text } | ConvertTo-Json -Compress))
+    # PowerShell 5.1 décode en Latin-1 une réponse JSON sans charset : on relit les octets en UTF-8
+    $resp = Invoke-WebRequest -Uri "$web/api/chat" -Method Post -Body $bytes -ContentType "application/json; charset=utf-8" `
+        -UseBasicParsing -TimeoutSec 200
+    [Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()) | ConvertFrom-Json
+}
+$offer = Send-Chat "Je veux un billet pour Paris demain"
+Test-Step "Assistant : demande de billet -> vols proposés (prix, risque)" {
+    $offer.model -eq "reservation" -and @($offer.offers).Count -ge 1 -and $offer.offers[0].price_mad -gt 0 }
+$booked = $null
+$cancelled = $null
+if (@($offer.offers).Count -ge 1) { $booked = Send-Chat $offer.offers[0].book_message }
+Test-Step "Assistant : réservation confirmée (référence, siège)" {
+    $booked.booking.reference -match '^SA-\d{6}$' -and $booked.booking.seat }
+if ($booked.booking.reference) { $cancelled = Send-Chat "annuler ma réservation $($booked.booking.reference)" }
+Test-Step "Assistant : annulation de la réservation de test" { $cancelled.booking.cancelled -eq $true }
+Test-Step "Assistant : question de bagages toujours traitée par le RAG" {
+    $r = Send-Chat "Ma valise est arrivée abîmée, que faire ?"; $r.model -ne "reservation" -and $r.response.Length -gt 20 }
 
 Write-Host "`n6. Administration" -ForegroundColor Cyan
 Test-Step "Sans jeton : 401" { (Get-Status "/api/admin/check") -eq 401 }

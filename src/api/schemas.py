@@ -105,6 +105,9 @@ class ChatResponse(BaseModel):
     flights: list[dict]
     model: str
     latency_ms: float
+    offers: list[dict] = []            # vols proposés à la réservation (assistant, données simulées)
+    booking: dict | None = None        # réservation créée ou annulée
+    suggestions: list[str] = []        # relances proposées à l'utilisateur
 
 
 # ---------------------------------------------------------------- passagers

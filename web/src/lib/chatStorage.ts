@@ -1,3 +1,5 @@
+import type { Booking, FlightOffer } from "./api";
+
 // Historique du chatbot, conservé dans le navigateur (localStorage) par passager.
 
 export interface ChatMessage {
@@ -6,6 +8,9 @@ export interface ChatMessage {
   at: string;
   model?: string;
   sources?: { source: string; title: string; similarity: number }[];
+  offers?: FlightOffer[];
+  booking?: Booking | null;
+  suggestions?: string[];
   error?: boolean;
 }
 

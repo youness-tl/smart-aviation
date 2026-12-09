@@ -30,7 +30,9 @@ SYSTEM_PROMPT = (
     "N'invente jamais d'horaire, de montant ou de règle absents du contexte. "
     "Pour une règle chiffrée (heures de retard, distances, montants), compare la situation de l'utilisateur au seuil "
     "exact du contexte et ne cite que les droits dont le seuil est atteint ; ne te contredis pas. "
-    "Ne demande jamais de mot de passe ni de coordonnées bancaires."
+    "Ne demande jamais de mot de passe ni de coordonnées bancaires. "
+    "Tu peux réserver des billets (simulés) au départ de Casablanca : si l'utilisateur veut un billet, invite-le à "
+    "écrire par exemple « Je veux un billet pour Paris demain »."
 )
 
 
@@ -167,8 +169,17 @@ def fallback_answer(question: str, passages: list[Passage], predictions: list[di
     return "\n".join(lines)
 
 
-def answer(user_id: int, message: str, predict_fn) -> dict:
+def answer(user_id: int, message: str, predict_fn, route_predict_fn=None) -> dict:
     t0 = time.perf_counter()
+    if route_predict_fn is not None:   # réservation de billet : traitée sans LLM (src/api/booking.py)
+        from src.api import booking
+
+        handled = booking.handle(user_id, message, route_predict_fn)
+        if handled is not None:
+            save(user_id, "user", message)
+            save(user_id, "assistant", handled["response"])
+            return {"model": "reservation", "flights": [], "sources": [], **handled,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
     passages = search(message)
     predictions = []
     for code in flight_codes(message):
