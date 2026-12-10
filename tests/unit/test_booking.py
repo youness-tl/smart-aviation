@@ -73,3 +73,19 @@ def test_free_seat_respects_class_and_taken_seats():
 
 def test_handle_ignores_non_booking_messages():
     assert bk.handle(1, "Ma valise est arrivée abîmée", predict_fn=None) is None
+
+
+def test_schedule_has_several_flights_per_day_and_unique_numbers():
+    from src.ingestion import booking_simulator as sim
+
+    assert len(set(sim.FLIGHT_NUMBERS)) == len(sim.FLIGHT_NUMBERS)
+    assert set(sim.ROUTES) == set(bk.DESTINATIONS)          # chaque route est réservable dans l'assistant
+    per_route = {}
+    for dest, *_ in sim.SCHEDULE:
+        per_route[dest] = per_route.get(dest, 0) + 1
+    assert per_route["CDG"] >= 3 and per_route["RAK"] >= 3 and len(sim.ROUTES) >= 39
+
+
+def test_new_destinations_are_understood():
+    assert bk.detect("Je veux un billet pour Lyon", datetime(2026, 12, 10, 12)).destinations == ["LYS"]
+    assert bk.find_destinations("un vol pour Le Caire puis Doha") == ["CAI", "DOH"]

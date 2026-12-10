@@ -111,7 +111,7 @@ Test-Step "WebSocket /ws via Nginx : instantané reçu" {
     ($text | ConvertFrom-Json).type -eq "snapshot" }
 
 $dests = Get-Json "/api/booking/destinations"
-Test-Step "Accueil : 20 destinations au départ de CMN" { $dests.hub -eq "CMN" -and @($dests.destinations).Count -eq 20 }
+Test-Step "Accueil : 39 destinations au départ de CMN" { $dests.hub -eq "CMN" -and @($dests.destinations).Count -eq 39 }
 $tomorrow = (Get-Date).AddDays(1).ToString("yyyy-MM-dd")
 $homeOffers = Get-Json "/api/booking/offers?dest=CDG&date=$tomorrow"
 Test-Step "Accueil : recherche de vols (prix, risque, message de réservation)" {

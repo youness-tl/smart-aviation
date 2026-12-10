@@ -85,6 +85,7 @@ try {
 } catch { Write-Bad "Assistant : $($_.Exception.Message)" }
 
 Write-Host "   ...  voyages à venir des clients et notifications de risque de retard" -ForegroundColor Gray
+docker exec sa-api python -m src.ingestion.booking_simulator --schedule-only --days 15 2>$null | Out-Null   # programme prolongé (idempotent)
 docker exec sa-api python -m src.ingestion.upcoming_bookings 2>$null | Out-Null
 $token = ""
 $line = Get-Content .env | Where-Object { $_ -match '^ADMIN_TOKEN=' } | Select-Object -First 1

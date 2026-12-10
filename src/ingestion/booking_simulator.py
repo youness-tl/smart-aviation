@@ -40,7 +40,34 @@ ROUTES = {
     "DSS": ("AT", "Royal Air Maroc", 20, "AT505"), "ABJ": ("AT", "Royal Air Maroc", 21, "AT525"),
     "RAK": ("AT", "Royal Air Maroc", 6, "AT401"), "AGA": ("AT", "Royal Air Maroc", 17, "AT411"),
     "TNG": ("AT", "Royal Air Maroc", 9, "AT421"), "GVA": ("AT", "Royal Air Maroc", 10, "AT960"),
+    # destinations ajoutées (programme élargi ; pas dans l'historique des passagers simulés)
+    "LYS": ("AT", "Royal Air Maroc", 9, "AT740"), "MRS": ("AT", "Royal Air Maroc", 11, "AT750"),
+    "NCE": ("AT", "Royal Air Maroc", 13, "AT770"), "TLS": ("AT", "Royal Air Maroc", 8, "AT780"),
+    "BOD": ("AT", "Royal Air Maroc", 15, "AT790"), "NTE": ("AT", "Royal Air Maroc", 16, "AT796"),
+    "BER": ("AT", "Royal Air Maroc", 10, "AT840"), "MUC": ("LH", "Lufthansa", 12, "LH1331"),
+    "MXP": ("AT", "Royal Air Maroc", 14, "AT940"), "ZRH": ("LX", "Swiss", 11, "LX2241"),
+    "CAI": ("MS", "EgyptAir", 13, "MS848"), "DOH": ("QR", "Qatar Airways", 20, "QR1396"),
+    "JED": ("SV", "Saudia", 17, "SV336"), "TUN": ("TU", "Tunisair", 12, "TU852"),
+    "NKC": ("AT", "Royal Air Maroc", 18, "AT515"), "BKO": ("AT", "Royal Air Maroc", 19, "AT575"),
+    "LOS": ("AT", "Royal Air Maroc", 22, "AT555"), "FEZ": ("AT", "Royal Air Maroc", 7, "AT431"),
+    "OUD": ("AT", "Royal Air Maroc", 16, "AT441"),
 }
+# Fréquences supplémentaires sur les routes les plus demandées (plusieurs vols par jour, heures UTC)
+EXTRA_FLIGHTS = [
+    ("CDG", "AF", "Air France", 16, "AF1197"), ("CDG", "AT", "Royal Air Maroc", 19, "AT702"),
+    ("ORY", "TO", "Transavia", 8, "TO3041"), ("ORY", "AT", "Royal Air Maroc", 20, "AT762"),
+    ("MAD", "AT", "Royal Air Maroc", 18, "AT970"), ("BCN", "AT", "Royal Air Maroc", 8, "AT972"),
+    ("LHR", "BA", "British Airways", 15, "BA1351"), ("FRA", "LH", "Lufthansa", 15, "LH1321"),
+    ("BRU", "AT", "Royal Air Maroc", 19, "AT832"), ("AMS", "AT", "Royal Air Maroc", 18, "AT852"),
+    ("IST", "AT", "Royal Air Maroc", 9, "AT610"), ("DXB", "AT", "Royal Air Maroc", 8, "AT278"),
+    ("JFK", "AT", "Royal Air Maroc", 22, "AT202"), ("DSS", "AT", "Royal Air Maroc", 9, "AT507"),
+    ("RAK", "AT", "Royal Air Maroc", 12, "AT403"), ("RAK", "AT", "Royal Air Maroc", 18, "AT405"),
+    ("AGA", "AT", "Royal Air Maroc", 9, "AT413"), ("TNG", "AT", "Royal Air Maroc", 19, "AT423"),
+    ("LYS", "AT", "Royal Air Maroc", 18, "AT742"), ("MRS", "AT", "Royal Air Maroc", 19, "AT752"),
+]
+# Programme quotidien complet : (destination, compagnie IATA, nom, heure UTC, numéro de vol)
+SCHEDULE = [(dest, *values) for dest, values in ROUTES.items()] + EXTRA_FLIGHTS
+FLIGHT_NUMBERS = [s[4] for s in SCHEDULE]
 
 
 @dataclass(frozen=True)
@@ -121,12 +148,7 @@ def generate(n_passengers: int, seed: int, now: datetime):
 
     def flight_key(dest: str, day: datetime) -> tuple:
         airline, company, hour, number = ROUTES[dest]
-        dep = day.replace(hour=hour, minute=0, second=0, microsecond=0, tzinfo=None)
-        if (number, dep) not in flights:
-            duration = timedelta(minutes=int(distances[dest] / 13.5) + 35)   # ~810 km/h + roulage
-            flights[(number, dep)] = {"numero_vol": number, "compagnie": company, "aeroport_dep": HUB,
-                                      "aeroport_arr": dest, "heure_dep": dep, "heure_arr": dep + duration}
-        return (number, dep)
+        return add_flight(flights, distances, dest, company, hour, number, day)
 
     profiles = rng.choices(PROFILES, weights=[p.weight for p in PROFILES], k=n_passengers)
     for i, profile in enumerate(profiles, start=1):
@@ -145,11 +167,45 @@ def generate(n_passengers: int, seed: int, now: datetime):
                              "siege": f"{rng.randint(1, 38)}{rng.choice('ABCDEF')}",
                              "prix": price(distances[dest], classe, lead, rng),
                              "statut": "CANCELLED" if rng.random() < 0.04 else "CONFIRMED", "created_at": booked_at})
-    # Programme des 14 prochains jours (un vol par route et par jour) : source de l'API sans AirLabs
-    for offset in range(0, 15):
-        for dest in ROUTES:
-            flight_key(dest, now + timedelta(days=offset))
+    # Programme des 14 prochains jours (SCHEDULE : un ou plusieurs vols par route et par jour) : source de l'API
+    add_schedule(flights, distances, now, 15)
     return passengers, list(flights.values()), bookings, truth
+
+
+def add_flight(flights: dict, distances: dict, dest: str, company: str, hour: int, number: str, day: datetime) -> tuple:
+    dep = day.replace(hour=hour, minute=0, second=0, microsecond=0, tzinfo=None)
+    if (number, dep) not in flights:
+        duration = timedelta(minutes=int(distances[dest] / 13.5) + 35)   # ~810 km/h + roulage
+        flights[(number, dep)] = {"numero_vol": number, "compagnie": company, "aeroport_dep": HUB,
+                                  "aeroport_arr": dest, "heure_dep": dep, "heure_arr": dep + duration}
+    return (number, dep)
+
+
+def add_schedule(flights: dict, distances: dict, now: datetime, days: int) -> None:
+    for offset in range(days):
+        for dest, _, company, hour, number in SCHEDULE:
+            add_flight(flights, distances, dest, company, hour, number, now + timedelta(days=offset))
+
+
+def schedule_only(now: datetime, days: int) -> list[dict]:
+    """Programme seul (sans passagers ni réservations) : pour l'élargir ou le prolonger sans toucher l'historique."""
+    coords = load_coords()
+    distances = {d: haversine_km(coords[HUB], coords[d]) for d in ROUTES}
+    flights: dict = {}
+    add_schedule(flights, distances, now, days)
+    return list(flights.values())
+
+
+def write_schedule(flights: list[dict]) -> int:
+    from psycopg2.extras import execute_values
+
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute(SCHEMA_UPGRADE)
+        rows = execute_values(cur, "INSERT INTO vols (numero_vol, compagnie, aeroport_dep, aeroport_arr, heure_dep, "
+                                   "heure_arr) VALUES %s ON CONFLICT (numero_vol, heure_dep) DO NOTHING RETURNING id",
+                              [(f["numero_vol"], f["compagnie"], f["aeroport_dep"], f["aeroport_arr"], f["heure_dep"],
+                                f["heure_arr"]) for f in flights], page_size=1000, fetch=True)
+    return len(rows)
 
 
 SCHEMA_UPGRADE = """
@@ -178,10 +234,10 @@ def reset(cur) -> None:
     cur.execute("DELETE FROM reservations WHERE passager_id IN (SELECT id FROM passagers WHERE email LIKE %s)",
                 (f"%@{SIM_DOMAIN}",))
     cur.execute("DELETE FROM reservations WHERE vol_id IN (SELECT id FROM vols WHERE numero_vol = ANY(%s) "
-                "AND aeroport_dep = %s)", ([r[3] for r in ROUTES.values()], HUB))
+                "AND aeroport_dep = %s)", (FLIGHT_NUMBERS, HUB))
     cur.execute("DELETE FROM passagers WHERE email LIKE %s", (f"%@{SIM_DOMAIN}",))
     cur.execute("DELETE FROM vols WHERE numero_vol = ANY(%s) AND aeroport_dep = %s",
-                ([r[3] for r in ROUTES.values()], HUB))
+                (FLIGHT_NUMBERS, HUB))
 
 
 def write(passengers, flights, bookings) -> dict:
@@ -218,8 +274,17 @@ def main(argv=None) -> int:
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--reset", action="store_true", help="supprime d'abord les données simulées")
     p.add_argument("--dry-run", action="store_true", help="génère sans écrire dans PostgreSQL")
+    p.add_argument("--schedule-only", action="store_true",
+                   help="ajoute seulement les vols du programme (idempotent, historique et passagers inchangés)")
+    p.add_argument("--days", type=int, default=15, help="jours de programme avec --schedule-only")
     args = p.parse_args(argv)
     now = datetime.now(timezone.utc)
+    if args.schedule_only:
+        flights = schedule_only(now, args.days)
+        created = 0 if args.dry_run else write_schedule(flights)
+        log.info("schedule_written", synthetic=True, routes=len(ROUTES), vols_par_jour=len(SCHEDULE), nouveaux=created)
+        print(f"Programme : {len(ROUTES)} routes, {len(SCHEDULE)} vols par jour, {created} vols ajoutés.")
+        return 0
     passengers, flights, bookings, truth = generate(args.passengers, args.seed, now)
     if args.dry_run:
         log.info("dry_run", passagers=len(passengers), vols=len(flights), reservations=len(bookings))

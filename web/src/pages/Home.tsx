@@ -8,10 +8,11 @@ interface Destination { iata: string; name: string }
 type Mode = "ECONOMY" | "BUSINESS" | "STATUS";
 
 const REGIONS: { name: string; codes: string[] }[] = [
-  { name: "Europe", codes: ["CDG", "ORY", "BRU", "GVA", "AMS", "FRA", "LHR", "MAD", "BCN", "LIS", "FCO"] },
-  { name: "Afrique", codes: ["DSS", "ABJ"] },
-  { name: "Maroc", codes: ["RAK", "AGA", "TNG"] },
-  { name: "Moyen-Orient et Turquie", codes: ["DXB", "IST"] },
+  { name: "France", codes: ["CDG", "ORY", "LYS", "MRS", "NCE", "TLS", "BOD", "NTE"] },
+  { name: "Europe", codes: ["BRU", "GVA", "ZRH", "AMS", "FRA", "MUC", "BER", "LHR", "MAD", "BCN", "LIS", "FCO", "MXP"] },
+  { name: "Afrique", codes: ["DSS", "ABJ", "NKC", "BKO", "LOS", "TUN", "CAI"] },
+  { name: "Maroc", codes: ["RAK", "AGA", "TNG", "FEZ", "OUD"] },
+  { name: "Moyen-Orient et Turquie", codes: ["DXB", "DOH", "JED", "IST"] },
   { name: "Amérique du Nord", codes: ["JFK", "YUL"] },
 ];
 
