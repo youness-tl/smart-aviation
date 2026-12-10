@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     created_at  TIMESTAMP DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_conv_user ON conversations(user_id, created_at DESC);
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS meta JSONB;   -- offres, réservation, sources (site)
 
 CREATE TABLE IF NOT EXISTS notifications (
     id              SERIAL PRIMARY KEY,
@@ -110,3 +111,27 @@ INSERT INTO reservations (passager_id, vol_id, classe, siege, prix) VALUES
   (1, 1, 'ECONOMY', '12A', 1850.00),
   (2, 1, 'BUSINESS', '2C', 6200.00),
   (3, 3, 'ECONOMY', '24F', 1400.00);
+
+-- Notifications de risque de retard envoyées par l'assistant (src/api/notifier.py, aussi créé au démarrage de l'API)
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS reservation_id INTEGER;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS probability DOUBLE PRECISION;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS niveau VARCHAR(10);
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS lu_at TIMESTAMP;
+CREATE INDEX IF NOT EXISTS idx_notifications_passager ON notifications (passager_id, created_at DESC);
+
+-- Comptes clients du site (src/api/auth.py) : hors de Debezium, les empreintes de mot de passe ne vont pas dans Kafka
+CREATE TABLE IF NOT EXISTS comptes (
+    passager_id   INTEGER PRIMARY KEY REFERENCES passagers(id),
+    password_hash TEXT NOT NULL,
+    preferences   JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at    TIMESTAMP NOT NULL DEFAULT timezone('UTC', now()),
+    last_login_at TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash   CHAR(64) PRIMARY KEY,
+    passager_id  INTEGER NOT NULL REFERENCES passagers(id),
+    created_at   TIMESTAMP NOT NULL DEFAULT timezone('UTC', now()),
+    expires_at   TIMESTAMP NOT NULL,
+    user_agent   VARCHAR(200)
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_passager ON sessions (passager_id);

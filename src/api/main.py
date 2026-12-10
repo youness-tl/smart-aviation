@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
-from src.api import db, explain, features, model_loader, notifier, rag_service, web
+from src.api import auth, db, explain, features, model_loader, notifier, rag_service, web
 from src.api.config import settings
 from src.api.schemas import (FEATURES_SCHEMA, AnomalyRequest, AnomalyResponse, ChatRequest, ChatResponse,
                              DelayRequest, DelayResponse, PassengerProfile)
@@ -52,6 +52,7 @@ async def lifespan(app: FastAPI):
     try:
         db.init_schema()
         notifier.ensure_schema()
+        auth.ensure_schema()
     except Exception as e:  # noqa: BLE001 - l'API démarre même si PostgreSQL est momentanément indisponible
         log.warning("db_init_failed", detail=str(e)[:200])
     if settings.index_on_startup:   # base de connaissances de l'image -> pgvector (idempotent, en arrière-plan)
@@ -63,9 +64,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Smart Aviation API", version="1.0.0", lifespan=lifespan,
               description="Prédiction de retards, détection d'anomalies et assistant RAG.")
-app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "POST"],
+app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "POST", "PUT", "DELETE"],
                    allow_headers=["*"])
 app.include_router(web.router)
+app.include_router(auth.router)
 
 
 @app.middleware("http")
@@ -155,7 +157,9 @@ def predict_route(flight: str, dep: str, arr: str, sched_dep_utc) -> dict:
 
 # ---------------------------------------------------------------- notifications de risque de retard
 @app.get("/passengers/{passager_id}/notifications")
-def passenger_notifications(passager_id: int, limit: int = Query(20, ge=1, le=100)):
+def passenger_notifications(passager_id: int, limit: int = Query(20, ge=1, le=100),
+                            user: dict | None = Depends(auth.optional_user)):
+    owner_or_anonymous(passager_id, user)
     try:
         items = notifier.for_passenger(passager_id, limit)
     except Exception as e:  # noqa: BLE001
@@ -164,7 +168,8 @@ def passenger_notifications(passager_id: int, limit: int = Query(20, ge=1, le=10
 
 
 @app.post("/passengers/{passager_id}/notifications/read")
-def passenger_notifications_read(passager_id: int):
+def passenger_notifications_read(passager_id: int, user: dict | None = Depends(auth.optional_user)):
+    owner_or_anonymous(passager_id, user)
     return {"passager_id": passager_id, "marked_read": notifier.mark_read(passager_id)}
 
 
@@ -253,13 +258,31 @@ def predict_anomaly(req: AnomalyRequest):
 
 
 # ---------------------------------------------------------------- chatbot
+def has_account(passager_id: int) -> bool:
+    with db.cursor() as cur:
+        cur.execute("SELECT 1 FROM comptes WHERE passager_id = %s", (passager_id,))
+        return cur.fetchone() is not None
+
+
+def owner_or_anonymous(passager_id: int, user: dict | None) -> None:
+    """Les données d'un client inscrit ne sont visibles que par lui (connecté) ; passagers simulés : libre accès."""
+    if (user is None or user["id"] != passager_id) and has_account(passager_id):
+        raise HTTPException(401 if user is None else 403, "connectez-vous à ce compte client")
+
+
 @app.post("/chat", response_model=ChatResponse)
-def chat(req: ChatRequest):
+def chat(req: ChatRequest, user: dict | None = Depends(auth.optional_user)):
+    if user is None and req.user_id is None:
+        raise HTTPException(401, "connectez-vous pour discuter avec l'assistant")
+    if user is None:
+        owner_or_anonymous(req.user_id, None)
+    user_id = user["id"] if user else req.user_id
+
     def predict_code(code: str) -> dict:
         p = predict_delay(DelayRequest(flight_iata=code))
         return {**p, "sched_dep_utc": p["sched_dep_utc"].strftime("%Y-%m-%d %H:%M")}
 
-    result = rag_service.answer(req.user_id, req.message, predict_code, route_predict_fn=predict_route)
+    result = rag_service.answer(user_id, req.message, predict_code, route_predict_fn=predict_route, account=user)
     CHAT_MODEL.labels(result["model"]).inc()
     return result
 

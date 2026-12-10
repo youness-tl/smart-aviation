@@ -18,14 +18,14 @@ const LABEL = { faible: "Risque faible", modere: "Risque modéré", eleve: "Risq
 const POLL_MS = 30_000;
 
 /** Notifications de risque de retard envoyées par l'assistant au passager (rafraîchies toutes les 30 s). */
-export default function NotificationsPanel({ userId }: { userId: number }) {
+export default function NotificationsPanel({ userId }: { userId: number }) {   // client connecté
   const [items, setItems] = useState<PassengerNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(true);
   const [showAll, setShowAll] = useState(false);
 
   const load = useCallback(() => {
-    get<{ unread: number; notifications: PassengerNotification[] }>(`/passengers/${userId}/notifications`)
+    get<{ unread: number; notifications: PassengerNotification[] }>("/me/notifications")
       .then((r) => { setItems(r.notifications); setUnread(r.unread); })
       .catch(() => undefined);
   }, [userId]);
@@ -40,7 +40,7 @@ export default function NotificationsPanel({ userId }: { userId: number }) {
   }, [load]);
 
   const markRead = async () => {
-    await post(`/passengers/${userId}/notifications/read`, {}).catch(() => undefined);
+    await post("/me/notifications/read", {}).catch(() => undefined);
     load();
   };
 

@@ -35,7 +35,9 @@ CREATE INDEX IF NOT EXISTS idx_notifications_passager ON notifications (passager
 PENDING_SQL = """
 SELECT r.id, r.passager_id, p.prenom, p.nom, v.id, v.numero_vol, v.aeroport_dep, v.aeroport_arr, v.heure_dep
 FROM reservations r JOIN vols v ON v.id = r.vol_id JOIN passagers p ON p.id = r.passager_id
+LEFT JOIN comptes c ON c.passager_id = p.id   -- un client inscrit peut refuser ces notifications (Mon espace)
 WHERE r.statut = 'CONFIRMED' AND v.statut <> 'CANCELLED' AND v.heure_dep > %s AND v.heure_dep <= %s
+  AND COALESCE((c.preferences->>'notifications')::boolean, TRUE)
 ORDER BY v.heure_dep
 """
 

@@ -89,7 +89,7 @@ class AnomalyResponse(BaseModel):
 
 # ---------------------------------------------------------------- chatbot
 class ChatRequest(Strict):
-    user_id: int = Field(..., ge=1)
+    user_id: int | None = Field(None, ge=1)   # ignoré si un client est connecté (cookie de session)
     message: str = Field(..., min_length=1, max_length=2000)
 
 

@@ -39,7 +39,7 @@ Write-Host "`n1. Fichiers de la Phase 9" -ForegroundColor Cyan
 foreach ($f in @("web\package.json","web\package-lock.json","web\vite.config.ts","web\Dockerfile","web\nginx.conf",
                  "web\src\App.tsx","web\src\pages\Dashboard.tsx","web\src\pages\Flight.tsx","web\src\pages\Chatbot.tsx",
                  "web\src\pages\AdminMonitoring.tsx","src\api\web.py","src\api\explain.py",
-                 "src\orchestration\airflow_client.py","tests\unit\test_web.py","src\api\booking.py","tests\unit\test_booking.py","web\src\pages\Home.tsx","web\src\components\PlaneHero.tsx","src\api\notifier.py","src\ingestion\upcoming_bookings.py","tests\unit\test_notifier.py")) {
+                 "src\orchestration\airflow_client.py","tests\unit\test_web.py","src\api\booking.py","tests\unit\test_booking.py","web\src\pages\Home.tsx","web\src\components\PlaneHero.tsx","src\api\notifier.py","src\ingestion\upcoming_bookings.py","tests\unit\test_notifier.py","src\api\auth.py","web\src\lib\auth.tsx","web\src\pages\Login.tsx","web\src\pages\Account.tsx","tests\unit\test_auth.py")) {
     Test-Step $f { Test-Path (Join-Path $root $f) }
 }
 Test-Step "ADMIN_TOKEN documenté dans .env.example et défini dans .env" {
@@ -57,7 +57,7 @@ Pop-Location
 
 Write-Host "`n3. Backend (tests Python)" -ForegroundColor Cyan
 Test-Step "tests/unit/test_web.py + test_booking.py (explication, admin, réservation)" {
-    & $py -m pytest tests/unit/test_web.py tests/unit/test_booking.py tests/unit/test_notifier.py -q -p no:cacheprovider 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
+    & $py -m pytest tests/unit/test_web.py tests/unit/test_booking.py tests/unit/test_notifier.py tests/unit/test_auth.py -q -p no:cacheprovider 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 Test-Step "flake8 (130 car.)" {
     & $py -m flake8 src tests dags scripts --max-line-length=130 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 
@@ -161,6 +161,46 @@ Test-Step "Notifications : pas de doublon au second envoi" { $again.created -eq 
 $mine = Get-Json "/api/passengers/1/notifications"
 Test-Step "Notifications : le passager 1 a reçu le risque de son vol" {
     @($mine.notifications).Count -ge 1 -and $mine.notifications[0].niveau -in @("faible", "modere", "eleve") }
+# ---- comptes clients (compte de test créé puis supprimé)
+function Send-Auth([string]$method, [string]$path, $body, $session) {
+    $bytes = $null   # (pas de « $bytes = if … » : PowerShell déroulerait le tableau d'octets)
+    if ($null -ne $body) { $bytes = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Compress -Depth 4)) }
+    $resp = Invoke-WebRequest -Uri "$web/api$path" -Method $method -Body $bytes -ContentType "application/json; charset=utf-8" `
+        -WebSession $session -UseBasicParsing -TimeoutSec 200
+    [Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()) | ConvertFrom-Json
+}
+$mail = "phase9.$([guid]::NewGuid().ToString('N').Substring(0, 8))@exemple.test"
+$pw = "Ph9" + [guid]::NewGuid().ToString("N").Substring(0, 10) + "7"
+$s1 = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$acc = Send-Auth Post "/auth/register" @{ prenom = "Test"; nom = "Phase9"; email = $mail; password = $pw } $s1
+Test-Step "Comptes : inscription et session ouverte" { $acc.id -gt 0 -and (Send-Auth Get "/auth/me" $null $s1).email -eq $mail }
+Test-Step "Comptes : e-mail déjà inscrit refusé (409)" {
+    try { Send-Auth Post "/auth/register" @{ prenom = "X"; nom = "Y"; email = $mail; password = $pw } (New-Object Microsoft.PowerShell.Commands.WebRequestSession) | Out-Null; $false }
+    catch { [int]$_.Exception.Response.StatusCode -eq 409 } }
+Test-Step "Comptes : mauvais mot de passe refusé (401)" {
+    try { Send-Auth Post "/auth/login" @{ email = $mail; password = "mauvais12345" } (New-Object Microsoft.PowerShell.Commands.WebRequestSession) | Out-Null; $false }
+    catch { [int]$_.Exception.Response.StatusCode -eq 401 } }
+$prefs = Send-Auth Put "/me/profile" @{ preferences = @{ classe = "BUSINESS"; siege = "couloir" } } $s1
+Test-Step "Comptes : préférences enregistrées" { $prefs.preferences.classe -eq "BUSINESS" -and $prefs.preferences.siege -eq "couloir" }
+$offer = (Send-Auth Post "/chat" @{ message = "Je veux un billet pour Lisbonne" } $s1).offers[0]
+$booked = Send-Auth Post "/chat" @{ message = $offer.book_message } $s1
+Test-Step "Comptes : l'assistant réserve avec les préférences (affaires, couloir)" {
+    $booked.booking.classe -eq "BUSINESS" -and $booked.booking.seat -match "[CD]$" }
+Test-Step "Comptes : « Mes réservations » dans l'assistant" {
+    (Send-Auth Post "/chat" @{ message = "Mes réservations" } $s1).response -match [regex]::Escape($booked.booking.reference) }
+Test-Step "Comptes : conversation gardée sur le serveur (avec les offres)" {
+    $c = (Send-Auth Get "/me/conversation" $null $s1).messages; $c.Count -ge 6 -and $c[1].offers.Count -ge 1 }
+Test-Step "Comptes : réservation visible dans Mon espace" {
+    @((Send-Auth Get "/me/reservations" $null $s1).reservations | Where-Object { $_.reference -eq $booked.booking.reference }).Count -eq 1 }
+Test-Step "Comptes : un visiteur ne lit pas les notifications d'un client (401)" {
+    (Get-Status "/api/passengers/$($acc.id)/notifications") -eq 401 }
+Test-Step "Comptes : un visiteur ne parle pas au nom d'un client (401)" {
+    try { Send-Auth Post "/chat" @{ user_id = $acc.id; message = "bonjour" } (New-Object Microsoft.PowerShell.Commands.WebRequestSession) | Out-Null; $false }
+    catch { [int]$_.Exception.Response.StatusCode -eq 401 } }
+Send-Auth Post "/auth/logout" @{} $s1 | Out-Null
+Test-Step "Comptes : déconnexion" { (Get-Status "/api/auth/me") -eq 401 -and $(try { Send-Auth Get "/auth/me" $null $s1 | Out-Null; $false } catch { $true }) }
+"DELETE FROM sessions WHERE passager_id = $($acc.id); DELETE FROM comptes WHERE passager_id = $($acc.id); DELETE FROM conversations WHERE user_id = $($acc.id); DELETE FROM notifications WHERE passager_id = $($acc.id); DELETE FROM reservations WHERE passager_id = $($acc.id); DELETE FROM passagers WHERE id = $($acc.id);" | docker exec -i sa-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -q' 2>$null | Out-Null
+
 Test-Step "Grafana autorise l'intégration en iframe" {
     (docker inspect -f "{{range .Config.Env}}{{println .}}{{end}}" sa-grafana) -match 'GF_SECURITY_ALLOW_EMBEDDING=true' }
 

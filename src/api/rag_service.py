@@ -110,9 +110,13 @@ def history(user_id: int, n: int = 6) -> list[dict]:
         return [{"role": r, "content": c} for r, c in reversed(cur.fetchall())]
 
 
-def save(user_id: int, role: str, content: str) -> None:
+def save(user_id: int, role: str, content: str, meta: dict | None = None) -> None:
+    """meta : offres, réservation, sources… pour réafficher la conversation telle quelle (page Assistant)."""
+    import json
+
     with db.cursor() as cur:
-        cur.execute("INSERT INTO conversations (user_id, role, content) VALUES (%s, %s, %s)", (user_id, role, content))
+        cur.execute("INSERT INTO conversations (user_id, role, content, meta) VALUES (%s, %s, %s, %s::jsonb)",
+                    (user_id, role, content, json.dumps(meta, ensure_ascii=False, default=str) if meta else None))
 
 
 def describe_prediction(p: dict) -> str:
@@ -127,6 +131,11 @@ def describe_prediction(p: dict) -> str:
 
 def build_context(passages: list[Passage], predictions: list[dict], passenger: dict) -> str:
     parts = []
+    if passenger.get("client"):
+        c = passenger["client"]
+        prefs = c["preferences"]
+        parts.append(f"CLIENT CONNECTÉ : {c['prenom']} ; préférences enregistrées : classe {prefs['classe']}, siège "
+                     f"{prefs['siege']}, repas {prefs['repas']}. Appelle-le par son prénom.")
     if predictions:
         parts.append("PRÉDICTIONS SMART AVIATION :\n" + "\n".join(describe_prediction(p) for p in predictions))
     if passenger["reservations"]:
@@ -169,15 +178,18 @@ def fallback_answer(question: str, passages: list[Passage], predictions: list[di
     return "\n".join(lines)
 
 
-def answer(user_id: int, message: str, predict_fn, route_predict_fn=None) -> dict:
+def answer(user_id: int, message: str, predict_fn, route_predict_fn=None, account: dict | None = None) -> dict:
+    """account : client connecté (prénom, préférences) ; None pour un appel anonyme (tests, API)."""
     t0 = time.perf_counter()
+    prefs = account["preferences"] if account else None
     if route_predict_fn is not None:   # réservation de billet : traitée sans LLM (src/api/booking.py)
         from src.api import booking
 
-        handled = booking.handle(user_id, message, route_predict_fn)
+        handled = booking.handle(user_id, message, route_predict_fn, prefs=prefs)
         if handled is not None:
             save(user_id, "user", message)
-            save(user_id, "assistant", handled["response"])
+            save(user_id, "assistant", handled["response"],
+                 {"model": "reservation", **{k: handled[k] for k in ("offers", "booking", "suggestions") if k in handled}})
             return {"model": "reservation", "flights": [], "sources": [], **handled,
                     "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
     passages = search(message)
@@ -188,6 +200,8 @@ def answer(user_id: int, message: str, predict_fn, route_predict_fn=None) -> dic
         except Exception as e:  # noqa: BLE001 - vol introuvable, modèle indisponible : on le dit dans la réponse
             predictions.append({"flight": code, "error": str(e)[:200]})
     passenger = passenger_context(user_id)
+    if account:
+        passenger["client"] = {"prenom": account["prenom"], "preferences": account["preferences"]}
     context = build_context(passages, predictions, passenger)
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history(user_id),
                 {"role": "user", "content": f"CONTEXTE :\n{context}\n\nQUESTION : {message}"}]
@@ -195,8 +209,8 @@ def answer(user_id: int, message: str, predict_fn, route_predict_fn=None) -> dic
         text, model = call_ollama(messages), settings.ollama_model
     except (requests.RequestException, ValueError, KeyError):
         text, model = fallback_answer(message, passages, predictions, passenger), "fallback"
+    sources = [{"source": p.source, "title": p.title, "similarity": round(p.similarity, 3)} for p in passages]
     save(user_id, "user", message)
-    save(user_id, "assistant", text)
-    return {"response": text, "model": model, "flights": predictions,
-            "sources": [{"source": p.source, "title": p.title, "similarity": round(p.similarity, 3)} for p in passages],
+    save(user_id, "assistant", text, {"model": model, "sources": sources})
+    return {"response": text, "model": model, "flights": predictions, "sources": sources,
             "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}

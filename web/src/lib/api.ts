@@ -16,6 +16,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const resp = await fetch(`${API_URL}${path}`, {
+    credentials: "include",   // cookie de session du client connecté
     ...init,
     headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
   });
@@ -35,6 +36,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const get = <T>(path: string, headers?: Record<string, string>) => request<T>(path, { headers });
 export const post = <T>(path: string, body: unknown, headers?: Record<string, string>) =>
   request<T>(path, { method: "POST", body: JSON.stringify(body), headers });
+export const put = <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) });
+export const del = <T>(path: string) => request<T>(path, { method: "DELETE" });
 
 // ---------------------------------------------------------------- types renvoyés par l'API
 export interface Explanation {

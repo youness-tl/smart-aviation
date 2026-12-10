@@ -55,6 +55,8 @@ TRAVEL = re.compile(r"\b(pr[eo]ndre|partir|aller|voyager|vol|vols|avion)\b")
 MINE = re.compile(r"\b(mon|ma|mes|notre)\s+(vol|vols|billet|billets|reservation|reservations)\b")
 PAST = re.compile(r"\b(j ai|ai|avais|deja|a ete|etait)\s+(deja\s+)?(reserve|achete|pris)")
 CONFIRM = re.compile(r"\b(reserver|reserve|reservez|je prends|je confirme|confirmer|book)\b")
+TRIPS = re.compile(r"\b(mes|mon|ma)\s+(prochains?\s+)?(reservations|billets|voyages|vols|reservation|billet|voyage)\b"
+                   r"(?!\s+(pour|vers|a|au|en)\b)|\b(liste|historique) de mes (vols|reservations|voyages)\b")
 CANCEL = re.compile(r"\bannul(er|e|ez)\s+(ma|mon|la|le|cette|ce)\s+(reservation|billet|ticket|vol)\b")
 DELAY_TOPIC = re.compile(r"\b(retard\w*|indemn\w*|droits?|bagages?|valise)\b")
 DATE_ISO = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b")
@@ -75,6 +77,7 @@ class Intent:
     classe: str
     flight: str | None = None
     booking_id: int | None = None
+    classe_explicit: bool = False   # classe écrite dans le message (sinon : préférence du compte)
 
 
 def plain(text: str) -> str:
@@ -130,21 +133,27 @@ def detect(message: str, now_local: datetime) -> Intent | None:
     """Reconnaît une demande de réservation ; None si le message parle d'autre chose (retard, droits, bagages…)."""
     t = plain(message)
     today = now_local.date()
-    classe = "BUSINESS" if re.search(r"\b(business|affaires|premiere)\b", t) else "ECONOMY"
+    business = re.search(r"\b(business|affaires|premiere)\b", t)
+    explicit = bool(business or re.search(r"\b(economie|economique|eco)\b", t))
+    classe = "BUSINESS" if business else "ECONOMY"
     day = parse_day(message, today)
     if CANCEL.search(t):
         ref = BOOKING_REF.search(message)
         code = FLIGHT_CODE.search(message.upper())
         return Intent("cancel", [], day, classe, flight=code[1] if code else None,
                       booking_id=int(ref[1]) if ref else None)
+    if TRIPS.search(t) and not DELAY_TOPIC.search(t) and not FLIGHT_CODE.search(message.upper()):
+        return Intent("trips", [], day, classe)
     if PAST.search(t) or DELAY_TOPIC.search(t) or (MINE.search(t) and not WANT.search(t)):
         return None                                   # « j'ai réservé… », « mon vol a du retard » : pas une vente
     destinations = find_destinations(message)
     code = FLIGHT_CODE.search(message.upper())
     if code and CONFIRM.search(t):
-        return Intent("book", destinations, day, classe, flight=code[1])
+        return Intent("book", destinations, day, classe, flight=code[1], classe_explicit=explicit)
     if WANT.search(t) or (TRAVEL.search(t) and destinations):
-        return Intent("search", destinations, day, classe)
+        return Intent("search", destinations, day, classe, classe_explicit=explicit)
+    if TRIPS.search(t) and not code:
+        return Intent("trips", [], day, classe)
     return None
 
 
@@ -160,10 +169,18 @@ def price(dest: str, classe: str, departure_utc: datetime, now_utc: datetime) ->
     return round(base, 2)
 
 
-def free_seat(taken: set[str], classe: str, seed: int) -> str | None:
+SEAT_SIDE = {"fenetre": "AF", "couloir": "CD"}
+SEAT_LABEL = {"fenetre": "côté hublot", "couloir": "côté couloir"}
+MEAL_LABEL = {"vegetarien": "végétarien", "halal": "halal", "sans_gluten": "sans gluten", "enfant": "enfant"}
+
+
+def free_seat(taken: set[str], classe: str, seed: int, side: str = "indifferent") -> str | None:
+    """Siège libre de la cabine ; côté hublot (A, F) ou couloir (C, D) si possible selon la préférence du client."""
     rows = range(1, 5) if classe == "BUSINESS" else range(5, 39)
     seats = [f"{r}{c}" for r in rows for c in "ABCDEF" if f"{r}{c}" not in taken]
-    return random.Random(seed).choice(seats) if seats else None
+    preferred = [s for s in seats if s[-1] in SEAT_SIDE.get(side, "")]
+    pool = preferred or seats
+    return random.Random(seed).choice(pool) if pool else None
 
 
 def local(dt_utc: datetime) -> str:
@@ -249,7 +266,8 @@ def search(intent: Intent, predict_fn, now_utc: datetime) -> dict:
     return {"response": "\n".join(lines), "offers": offers}
 
 
-def book(user_id: int, intent: Intent, now_utc: datetime) -> dict:
+def book(user_id: int, intent: Intent, now_utc: datetime, prefs: dict | None = None) -> dict:
+    prefs = prefs or {}
     name = passenger_name(user_id)
     if name is None:
         raise BookingError(f"Passager n°{user_id} inconnu : choisissez un numéro de passager existant (1 à 603).")
@@ -276,7 +294,8 @@ def book(user_id: int, intent: Intent, now_utc: datetime) -> dict:
             cur.execute("SELECT siege FROM reservations WHERE vol_id = %s AND statut = 'CONFIRMED' AND siege IS NOT NULL",
                         (vol_id,))
             classe = intent.classe
-            seat = free_seat({r[0] for r in cur.fetchall()}, classe, seed=vol_id * 1000 + user_id)
+            seat = free_seat({r[0] for r in cur.fetchall()}, classe, seed=vol_id * 1000 + user_id,
+                             side=prefs.get("siege", "indifferent"))
             if seat is None:
                 raise BookingError(f"Le vol {flight} est complet en classe {CLASS_LABEL[classe]}.")
             amount = price(dest, classe, dep.replace(tzinfo=timezone.utc), now_utc)
@@ -290,7 +309,11 @@ def book(user_id: int, intent: Intent, now_utc: datetime) -> dict:
     text = (f"{head} pour **{name}** :\n\n"
             f"- Référence : **{ref}**\n- Vol : **{flight}** Casablanca (CMN) → {DESTINATIONS[dest][0]} ({dest})\n"
             f"- Départ : {local(dep)} (heure de Casablanca)\n- Classe : {CLASS_LABEL[classe]}, siège **{seat}**\n"
-            f"- Prix : {mad(float(amount))}\n\n"
+            f"- Prix : {mad(float(amount))}\n"
+            + (f"- Siège {SEAT_LABEL[prefs['siege']]} (préférence de votre compte)\n"
+               if created and prefs.get("siege") in SEAT_LABEL and seat[-1] in SEAT_SIDE[prefs["siege"]] else "")
+            + (f"- Repas demandé : {MEAL_LABEL[prefs['repas']]}\n" if prefs.get("repas") in MEAL_LABEL else "")
+            + "\n"
             f"Vous pouvez suivre le risque de retard de ce vol sur sa fiche, ou annuler avec « annuler ma réservation "
             f"{ref} ».\n\n_Réservation simulée (projet de démonstration) : aucun paiement n'est demandé ni effectué._")
     return {"response": text, "booking": {"reference": ref, "flight": flight, "dep_iata": HUB, "arr_iata": dest,
@@ -326,15 +349,51 @@ def cancel(user_id: int, intent: Intent, now_utc: datetime) -> dict:
             "booking": {"reference": f"SA-{rid:06d}", "flight": flight, "cancelled": True}}
 
 
-def handle(user_id: int, message: str, predict_fn, now_utc: datetime | None = None) -> dict | None:
-    """Point d'entrée du chatbot : None si le message n'est pas une demande de réservation."""
+def trips(user_id: int, now_utc: datetime) -> dict:
+    """« Mes réservations » : voyages à venir du client (et les 3 derniers passés)."""
+    with db.cursor() as cur:
+        cur.execute("""SELECT r.id, v.numero_vol, v.aeroport_arr, v.heure_dep, r.classe, r.siege, r.prix
+                       FROM reservations r JOIN vols v ON v.id = r.vol_id
+                       WHERE r.passager_id = %s AND r.statut = 'CONFIRMED' AND v.heure_dep >= %s
+                       ORDER BY v.heure_dep LIMIT 10""", (user_id, now_utc.replace(tzinfo=None)))
+        upcoming = cur.fetchall()
+        cur.execute("""SELECT count(*) FROM reservations r JOIN vols v ON v.id = r.vol_id
+                       WHERE r.passager_id = %s AND r.statut = 'CONFIRMED' AND v.heure_dep < %s""",
+                    (user_id, now_utc.replace(tzinfo=None)))
+        past = cur.fetchone()[0]
+    if not upcoming:
+        history = f" ({past} voyages passés dans votre historique)." if past else "."
+        return {"response": "Vous n'avez aucun voyage à venir" + history + " Voulez-vous réserver un billet ?",
+                "suggestions": ["Je veux un billet pour Paris demain", "Quelles destinations me recommandez-vous ?"]}
+    lines = [f"Vous avez **{len(upcoming)} voyage{'s' if len(upcoming) > 1 else ''} à venir** :", ""]
+    for rid, flight, dest, dep, classe, seat, amount in upcoming:
+        lines.append(f"- **SA-{rid:06d}** : vol **{flight}** → {DESTINATIONS.get(dest, (dest,))[0]}, {local(dep)}, "
+                     f"{CLASS_LABEL.get(classe, classe)}, siège {seat or '—'}"
+                     + (f", {mad(float(amount))}" if amount is not None else ""))
+    if past:
+        lines += ["", f"_{past} voyages passés dans votre historique (page « Mon espace »)._"]
+    first = upcoming[0]
+    return {"response": "\n".join(lines),
+            "suggestions": [f"Mon vol {first[1]} est-il retardé ?", f"Annuler ma réservation SA-{first[0]:06d}"]}
+
+
+def handle(user_id: int, message: str, predict_fn, now_utc: datetime | None = None,
+           prefs: dict | None = None) -> dict | None:
+    """Point d'entrée du chatbot : None si le message n'est pas une demande de réservation.
+
+    prefs : préférences du compte connecté (classe, siège, repas) ; la classe écrite dans le message reste prioritaire.
+    """
     now_utc = now_utc or datetime.now(timezone.utc)
     intent = detect(message, now_utc.astimezone(HUB_TZ))
     if intent is None:
         return None
+    if prefs and not intent.classe_explicit and prefs.get("classe") in CLASS_LABEL:
+        intent.classe = prefs["classe"]
     try:
+        if intent.kind == "trips":
+            return trips(user_id, now_utc)
         if intent.kind == "book":
-            return book(user_id, intent, now_utc)
+            return book(user_id, intent, now_utc, prefs)
         if intent.kind == "cancel":
             return cancel(user_id, intent, now_utc)
         return search(intent, predict_fn, now_utc)

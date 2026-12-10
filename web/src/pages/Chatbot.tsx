@@ -3,12 +3,14 @@ import ReactMarkdown from "react-markdown";
 import { Link, useSearchParams } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import NotificationsPanel from "../components/NotificationsPanel";
-import { post, type ChatResponse, type FlightOffer } from "../lib/api";
+import { del, get, post, type ChatResponse, type FlightOffer } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { pct } from "../lib/format";
-import { clearHistory, loadHistory, saveHistory, type ChatMessage } from "../lib/chatStorage";
+import { type ChatMessage } from "../lib/chatStorage";
 
 const SUGGESTIONS = [
   "Je veux un billet pour Paris demain",
+  "Mes réservations",
   "Mon vol AT700 est-il retardé ?",
   "Mon vol a 4 heures de retard, ai-je droit à une indemnisation ?",
   "Ma valise est arrivée abîmée, que faire ?",
@@ -42,16 +44,23 @@ function OfferCard({ offer, disabled, onBook }: { offer: FlightOffer; disabled: 
 }
 
 export default function Chatbot() {
-  const [userId, setUserId] = useState(() => Number(localStorage.getItem("sa-chat-user") ?? 1) || 1);
-  const [messages, setMessages] = useState<ChatMessage[]>(() => loadHistory(localStorage, userId));
+  const { user } = useAuth();
+  const userId = user!.id;
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const [params, setParams] = useSearchParams();
   const asked = useRef(false);
 
-  useEffect(() => { setMessages(loadHistory(localStorage, userId)); localStorage.setItem("sa-chat-user", String(userId)); }, [userId]);
-  useEffect(() => { saveHistory(localStorage, userId, messages); log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" }); }, [messages, userId, busy]);
+  useEffect(() => {   // conversation enregistrée sur le serveur : la même sur tous les appareils du client
+    get<{ messages: ChatMessage[] }>("/me/conversation")
+      .then((r) => setMessages(r.messages))
+      .catch(() => setMessages([]))
+      .finally(() => setLoaded(true));
+  }, [userId]);
+  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" }); }, [messages, busy]);
 
   const send = async (text: string) => {
     const message = text.trim();
@@ -60,7 +69,7 @@ export default function Chatbot() {
     setMessages((m) => [...m, { role: "user", content: message, at: new Date().toISOString() }]);
     setBusy(true);
     try {
-      const r = await post<ChatResponse>("/chat", { user_id: userId, message });
+      const r = await post<ChatResponse>("/chat", { message });
       setMessages((m) => [...m, { role: "assistant", content: r.response, at: new Date().toISOString(),
                                   model: r.model, sources: r.sources, offers: r.offers, booking: r.booking,
                                   suggestions: r.suggestions }]);
@@ -73,12 +82,12 @@ export default function Chatbot() {
   };
   useEffect(() => {   // question transmise par l'accueil (/chatbot?q=...) : envoyée une seule fois
     const q = params.get("q");
-    if (q && !asked.current) {
+    if (q && !asked.current && loaded) {
       asked.current = true;
       setParams({}, { replace: true });
       send(q);
     }
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loaded]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = (e: FormEvent) => { e.preventDefault(); send(input); };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -90,22 +99,22 @@ export default function Chatbot() {
       <div className="page-head">
         <div>
           <h1>Assistant passagers</h1>
-          <div className="muted small">Droits des passagers, bagages, retards, vos réservations — réponses sourcées.</div>
+          <div className="muted small">
+            Connecté en tant que <strong>{user!.prenom} {user!.nom}</strong> · réservations en classe{" "}
+            {user!.preferences.classe === "BUSINESS" ? "Affaires" : "Économie"}
+            {user!.preferences.siege !== "indifferent" && `, siège ${user!.preferences.siege === "fenetre" ? "hublot" : "couloir"}`}
+            {" "}(<Link to="/mon-espace">modifier mes préférences</Link>)
+          </div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <label className="inline small">
-            Passager n°
-            <input type="number" min={1} max={100000} value={userId} style={{ width: 90 }}
-                   onChange={(e) => setUserId(Math.max(1, Number(e.target.value) || 1))} />
-          </label>
-          <button className="secondary" onClick={() => { clearHistory(localStorage, userId); setMessages([]); }}
+          <button className="secondary" onClick={async () => { await del("/me/conversation").catch(() => undefined); setMessages([]); }}
                   disabled={!messages.length || busy}>Effacer l'historique</button>
         </div>
       </div>
       <NotificationsPanel userId={userId} />
       <section className="card chat">
         <div className="chat-log" aria-live="polite" ref={log}>
-          {!messages.length && (
+          {loaded && !messages.length && (
             <div>
               <p className="muted">Posez une question, par exemple :</p>
               <div className="suggestions">
@@ -163,8 +172,8 @@ export default function Chatbot() {
         </form>
       </section>
       <p className="small muted">
-        L'historique reste dans ce navigateur. Les passagers sont fictifs (données simulées) ; l'assistant peut se
-        tromper : vérifiez les sources citées.
+        Votre conversation est enregistrée dans votre compte (retrouvée sur tous vos appareils). Vols et réservations
+        simulés, sans paiement ; l'assistant peut se tromper : vérifiez les sources citées.
       </p>
     </>
   );

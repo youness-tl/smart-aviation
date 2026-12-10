@@ -443,3 +443,32 @@ button.link { background: none; border: none; padding: 0; color: var(--ink-stron
 button.link.small { color: var(--accent); font-weight: 600; }
 .bell { margin-right: 4px; }
 .chat { height: calc(100vh - 300px); }
+
+/* ---------------------------------------------------------------- comptes clients */
+.user-menu { display: flex; align-items: center; gap: 10px; margin-left: 12px; }
+.user-menu .link-plain { color: var(--ink-strong); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+.user-menu a.button.small { padding: 6px 12px; font-size: 0.85rem; }
+.account-link { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink-strong); font-weight: 600; }
+.avatar {
+  width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center;
+  background: var(--accent); color: #fff; font-weight: 700; font-size: 0.85rem;
+}
+.auth-page { display: grid; place-items: center; padding: 24px 0 40px; }
+.auth-card { width: min(460px, 100%); }
+.auth-card h1 { margin-top: 0; }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form label:not(.inline) { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; }
+.auth-form input:not([type=checkbox]) { padding: 9px 10px; font-size: 0.95rem; }
+.auth-form h3 { margin: 6px 0 0; font-size: 0.95rem; }
+.auth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pref-grid { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; font-size: 0.85rem; }
+.chip { padding: 5px 12px; border-radius: 999px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); font-size: 0.82rem; }
+.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.table-wrap { overflow-x: auto; }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.table-wrap th, .table-wrap td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.table-wrap .num { text-align: right; }
+@media (max-width: 560px) { .auth-row { grid-template-columns: 1fr; } }
+.topbar nav a { white-space: nowrap; }
+.user-menu { white-space: nowrap; }
+@media (max-width: 1100px) { .flight-search { display: none; } }

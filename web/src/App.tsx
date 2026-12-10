@@ -1,11 +1,14 @@
 import { FormEvent, useState } from "react";
-import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { RequireAuth, useAuth } from "./lib/auth";
 import { normalizeFlight } from "./lib/format";
+import Account from "./pages/Account";
 import AdminMonitoring from "./pages/AdminMonitoring";
 import Chatbot from "./pages/Chatbot";
 import Dashboard from "./pages/Dashboard";
 import Flight from "./pages/Flight";
 import Home from "./pages/Home";
+import Login from "./pages/Login";
 
 function FlightSearch() {
   const [value, setValue] = useState("");
@@ -31,6 +34,26 @@ function FlightSearch() {
   );
 }
 
+function UserMenu() {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (!user) {
+    return (
+      <div className="user-menu">
+        <Link to="/connexion" className="link-plain">Connexion</Link>
+        <Link to="/inscription" className="button small">Inscription</Link>
+      </div>
+    );
+  }
+  return (
+    <div className="user-menu">
+      <NavLink to="/mon-espace" className="account-link" title="Mon espace client">
+        <span className="avatar" aria-hidden="true">{user.prenom.charAt(0).toUpperCase()}</span>{user.prenom}
+      </NavLink>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <>
@@ -45,13 +68,17 @@ export default function App() {
           <NavLink to="/admin/monitoring">Supervision</NavLink>
         </nav>
         <FlightSearch />
+        <UserMenu />
       </header>
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/flight/:id" element={<Flight />} />
-          <Route path="/chatbot" element={<Chatbot />} />
+          <Route path="/chatbot" element={<RequireAuth><Chatbot /></RequireAuth>} />
+          <Route path="/connexion" element={<Login mode="login" />} />
+          <Route path="/inscription" element={<Login mode="register" />} />
+          <Route path="/mon-espace" element={<RequireAuth><Account /></RequireAuth>} />
           <Route path="/admin/monitoring" element={<AdminMonitoring />} />
           <Route path="*" element={<p>Page introuvable. <NavLink to="/">Retour à l'accueil</NavLink></p>} />
         </Routes>
