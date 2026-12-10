@@ -13,6 +13,80 @@ function AucTip({ active, payload }: { active?: boolean; payload?: { payload: { 
   return <div className="chart-tooltip"><div className="t">{d.day}</div>AUC <strong>{num(d.auc, 3)}</strong></div>;
 }
 
+interface NotifyRun {
+  reservations: number;
+  flights: number;
+  created: number;
+  created_by_level: Record<"faible" | "modere" | "eleve", number>;
+  horizon_h: number;
+  ran_at: string;
+}
+interface NotifyStatus {
+  last_run: NotifyRun | null;
+  interval_s: number;
+  horizon_h: number;
+  totals: Record<string, { notifications: number; clients: number }>;
+}
+
+/** Notifications de risque de retard aux clients : bilan et envoi immédiat. */
+function NotifyCard({ token }: { token: string }) {
+  const [status, setStatus] = useState<NotifyStatus | null>(null);
+  const [run, setRun] = useState<NotifyRun | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const headers = { "X-Admin-Token": token };
+  const load = useCallback(() => {
+    get<NotifyStatus>("/admin/notify-delays", { "X-Admin-Token": token }).then(setStatus).catch(() => undefined);
+  }, [token]);
+  useEffect(load, [load]);
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setRun(await post<NotifyRun>("/admin/notify-delays", {}, headers));
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const t = status?.totals ?? {};
+  const total = (k: string) => t[k]?.notifications ?? 0;
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      <div className="card-head"><h2>Notifications de risque de retard aux clients</h2></div>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        L'assistant prévient chaque client dont le vol part dans les {status?.horizon_h ?? 72} h : une prédiction par vol,
+        un message par réservation, envoyé à nouveau seulement si le niveau de risque change. Envoi automatique
+        toutes les {Math.round((status?.interval_s ?? 900) / 60)} min ; les messages apparaissent dans l'Assistant
+        (passagers fictifs : ni e-mail ni SMS).
+      </p>
+      <div className="tiles" style={{ marginBottom: 12 }}>
+        <div className="tile"><div className="label">Risque faible</div><div className="value">{total("faible")}</div>
+          <div className="hint"><i className="dot good" /> notifications envoyées</div></div>
+        <div className="tile"><div className="label">Risque modéré</div><div className="value">{total("modere")}</div>
+          <div className="hint"><i className="dot warning" /> notifications envoyées</div></div>
+        <div className="tile"><div className="label">Risque élevé</div><div className="value">{total("eleve")}</div>
+          <div className="hint"><i className="dot critical" /> notifications envoyées</div></div>
+      </div>
+      <button onClick={send} disabled={busy}>{busy ? "Envoi en cours…" : "Envoyer les notifications maintenant"}</button>
+      {error && <div className="error-box" style={{ marginTop: 12 }}>{error}</div>}
+      {(run ?? status?.last_run) && (() => {
+        const r = (run ?? status?.last_run)!;
+        return (
+          <p className="small" aria-live="polite" style={{ marginBottom: 0 }}>
+            Dernier envoi : {r.reservations} réservations sur {r.flights} vols examinées, <strong>{r.created} nouvelles
+            notifications</strong> (faible {r.created_by_level.faible}, modéré {r.created_by_level.modere}, élevé{" "}
+            {r.created_by_level.eleve}).{r.created === 0 && " Tous les clients concernés ont déjà été prévenus de leur niveau de risque actuel."}
+          </p>
+        );
+      })()}
+    </section>
+  );
+}
+
 export default function AdminMonitoring() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "");
   const [draft, setDraft] = useState("");
@@ -135,6 +209,8 @@ export default function AdminMonitoring() {
           <p className="small muted" style={{ margin: 0 }}>Score Evidently (Wasserstein / Jensen-Shannon) ; dérive au-delà de 0,1.</p>
         </section>
       </div>
+
+      <NotifyCard token={token} />
 
       <section className="card" style={{ margin: "16px 0" }}>
         <div className="card-head"><h2>Ré-entraînement</h2></div>

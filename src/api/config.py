@@ -49,6 +49,8 @@ class Settings:
     grafana_url: str = os.environ.get("SA_GRAFANA_PUBLIC_URL", "http://localhost:3000")   # vue par le navigateur
     dashboard_refresh_s: int = int(os.environ.get("SA_DASHBOARD_REFRESH_S", "900"))     # prédictions des routes
     ws_interval_s: float = float(os.environ.get("SA_WS_INTERVAL_S", "5"))
+    notify_interval_s: int = int(os.environ.get("SA_NOTIFY_INTERVAL_S", "900"))   # notifications de risque (0 = jamais)
+    notify_horizon_h: int = int(os.environ.get("SA_NOTIFY_HORIZON_H", "72"))      # départs concernés
 
 
 settings = Settings()

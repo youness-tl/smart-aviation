@@ -39,7 +39,7 @@ Write-Host "`n1. Fichiers de la Phase 9" -ForegroundColor Cyan
 foreach ($f in @("web\package.json","web\package-lock.json","web\vite.config.ts","web\Dockerfile","web\nginx.conf",
                  "web\src\App.tsx","web\src\pages\Dashboard.tsx","web\src\pages\Flight.tsx","web\src\pages\Chatbot.tsx",
                  "web\src\pages\AdminMonitoring.tsx","src\api\web.py","src\api\explain.py",
-                 "src\orchestration\airflow_client.py","tests\unit\test_web.py","src\api\booking.py","tests\unit\test_booking.py","web\src\pages\Home.tsx","web\src\components\PlaneHero.tsx")) {
+                 "src\orchestration\airflow_client.py","tests\unit\test_web.py","src\api\booking.py","tests\unit\test_booking.py","web\src\pages\Home.tsx","web\src\components\PlaneHero.tsx","src\api\notifier.py","src\ingestion\upcoming_bookings.py","tests\unit\test_notifier.py")) {
     Test-Step $f { Test-Path (Join-Path $root $f) }
 }
 Test-Step "ADMIN_TOKEN documenté dans .env.example et défini dans .env" {
@@ -57,7 +57,7 @@ Pop-Location
 
 Write-Host "`n3. Backend (tests Python)" -ForegroundColor Cyan
 Test-Step "tests/unit/test_web.py + test_booking.py (explication, admin, réservation)" {
-    & $py -m pytest tests/unit/test_web.py tests/unit/test_booking.py -q -p no:cacheprovider 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
+    & $py -m pytest tests/unit/test_web.py tests/unit/test_booking.py tests/unit/test_notifier.py -q -p no:cacheprovider 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 Test-Step "flake8 (130 car.)" {
     & $py -m flake8 src tests dags scripts --max-line-length=130 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 
@@ -150,6 +150,17 @@ Test-Step "Réentraînement sans jeton refusé" {
     catch { [int]$_.Exception.Response.StatusCode -eq 401 } }
 Test-Step "Suivi d'un run inexistant : 404" {
     (Get-Status "/api/admin/retrain/run_inexistant" @{ "X-Admin-Token" = $token }) -eq 404 }
+Test-Step "Notifications : envoi refusé sans jeton" {
+    try { Invoke-RestMethod -Uri "$web/api/admin/notify-delays" -Method Post | Out-Null; $false }
+    catch { [int]$_.Exception.Response.StatusCode -eq 401 } }
+docker exec sa-api python -m src.ingestion.upcoming_bookings 2>$null | Out-Null
+$notif = Invoke-RestMethod -Uri "$web/api/admin/notify-delays" -Method Post -Headers @{ "X-Admin-Token" = $token } -TimeoutSec 300
+Test-Step "Notifications : clients avec un vol dans les 72 h examinés" { $notif.reservations -ge 1 -and $notif.flights -ge 1 }
+$again = Invoke-RestMethod -Uri "$web/api/admin/notify-delays" -Method Post -Headers @{ "X-Admin-Token" = $token } -TimeoutSec 300
+Test-Step "Notifications : pas de doublon au second envoi" { $again.created -eq 0 }
+$mine = Get-Json "/api/passengers/1/notifications"
+Test-Step "Notifications : le passager 1 a reçu le risque de son vol" {
+    @($mine.notifications).Count -ge 1 -and $mine.notifications[0].niveau -in @("faible", "modere", "eleve") }
 Test-Step "Grafana autorise l'intégration en iframe" {
     (docker inspect -f "{{range .Config.Env}}{{println .}}{{end}}" sa-grafana) -match 'GF_SECURITY_ALLOW_EMBEDDING=true' }
 

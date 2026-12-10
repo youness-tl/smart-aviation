@@ -15,12 +15,12 @@ import time
 from contextlib import asynccontextmanager
 
 import numpy as np
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
-from src.api import db, explain, features, model_loader, rag_service, web
+from src.api import db, explain, features, model_loader, notifier, rag_service, web
 from src.api.config import settings
 from src.api.schemas import (FEATURES_SCHEMA, AnomalyRequest, AnomalyResponse, ChatRequest, ChatResponse,
                              DelayRequest, DelayResponse, PassengerProfile)
@@ -51,11 +51,13 @@ def index_knowledge() -> None:
 async def lifespan(app: FastAPI):
     try:
         db.init_schema()
+        notifier.ensure_schema()
     except Exception as e:  # noqa: BLE001 - l'API démarre même si PostgreSQL est momentanément indisponible
         log.warning("db_init_failed", detail=str(e)[:200])
     if settings.index_on_startup:   # base de connaissances de l'image -> pgvector (idempotent, en arrière-plan)
         threading.Thread(target=index_knowledge, daemon=True).start()
     web.board.start(predict_route, settings.dashboard_refresh_s)   # prédictions des routes du tableau de bord
+    notifier.notifier.start(predict_route, settings.notify_interval_s, settings.notify_horizon_h)   # risque -> clients
     yield
 
 
@@ -149,6 +151,41 @@ def predict_delay_endpoint(req: DelayRequest,
 def predict_route(flight: str, dep: str, arr: str, sched_dep_utc) -> dict:
     """Prédiction d'une liaison du programme (carte du tableau de bord)."""
     return predict_delay(DelayRequest(flight_iata=flight, dep_iata=dep, arr_iata=arr, sched_dep_utc=sched_dep_utc))
+
+
+# ---------------------------------------------------------------- notifications de risque de retard
+@app.get("/passengers/{passager_id}/notifications")
+def passenger_notifications(passager_id: int, limit: int = Query(20, ge=1, le=100)):
+    try:
+        items = notifier.for_passenger(passager_id, limit)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"notifications indisponibles : {str(e)[:150]}") from e
+    return {"passager_id": passager_id, "unread": sum(not n["read"] for n in items), "notifications": items}
+
+
+@app.post("/passengers/{passager_id}/notifications/read")
+def passenger_notifications_read(passager_id: int):
+    return {"passager_id": passager_id, "marked_read": notifier.mark_read(passager_id)}
+
+
+@app.post("/admin/notify-delays", dependencies=[Depends(web.require_admin)])
+def admin_notify_delays():
+    """Envoie tout de suite les notifications dues (sinon toutes les SA_NOTIFY_INTERVAL_S secondes)."""
+    try:
+        return notifier.notifier.run(predict_route, settings.notify_horizon_h)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"envoi impossible : {str(e)[:150]}") from e
+
+
+@app.get("/admin/notify-delays", dependencies=[Depends(web.require_admin)])
+def admin_notify_status():
+    with db.cursor() as cur:
+        cur.execute("""SELECT niveau, count(*), count(DISTINCT passager_id) FROM notifications
+                       WHERE type = 'risque_retard' GROUP BY niveau""")
+        rows = cur.fetchall()
+    return {"last_run": notifier.notifier.last, "interval_s": settings.notify_interval_s,
+            "horizon_h": settings.notify_horizon_h,
+            "totals": {n: {"notifications": c, "clients": p} for n, c, p in rows}}
 
 
 # ---------------------------------------------------------------- recherche de vols (page d'accueil)

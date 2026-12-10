@@ -84,6 +84,16 @@ try {
     else { Write-Ok ("Assistant prêt (modèle {0}, {1:N0} ms)" -f $c.model, $c.latency_ms) }
 } catch { Write-Bad "Assistant : $($_.Exception.Message)" }
 
+Write-Host "   ...  voyages à venir des clients et notifications de risque de retard" -ForegroundColor Gray
+docker exec sa-api python -m src.ingestion.upcoming_bookings 2>$null | Out-Null
+$token = ""
+$line = Get-Content .env | Where-Object { $_ -match '^ADMIN_TOKEN=' } | Select-Object -First 1
+if ($line) { $token = $line.Substring(12).Trim() }
+try {
+    $n = Invoke-RestMethod -Uri "http://localhost:8000/admin/notify-delays" -Method Post -Headers @{ "X-Admin-Token" = $token } -TimeoutSec 300
+    Write-Ok ("Notifications : {0} clients avec un vol dans les {1} h, {2} nouvelles notifications" -f $n.reservations, $n.horizon_h, $n.created)
+} catch { Write-Bad "Notifications : $($_.Exception.Message)" }
+
 Write-Step "6. Récapitulatif"
 docker compose ps --format "table {{.Name}}\t{{.State}}\t{{.Status}}" 2>$null | Select-String -NotMatch "init"
 Write-Host ""

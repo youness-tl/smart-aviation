@@ -2,6 +2,7 @@ import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Link, useSearchParams } from "react-router-dom";
 import remarkGfm from "remark-gfm";
+import NotificationsPanel from "../components/NotificationsPanel";
 import { post, type ChatResponse, type FlightOffer } from "../lib/api";
 import { pct } from "../lib/format";
 import { clearHistory, loadHistory, saveHistory, type ChatMessage } from "../lib/chatStorage";
@@ -101,6 +102,7 @@ export default function Chatbot() {
                   disabled={!messages.length || busy}>Effacer l'historique</button>
         </div>
       </div>
+      <NotificationsPanel userId={userId} />
       <section className="card chat">
         <div className="chat-log" aria-live="polite" ref={log}>
           {!messages.length && (
