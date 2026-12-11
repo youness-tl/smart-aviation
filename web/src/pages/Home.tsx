@@ -46,6 +46,8 @@ function Icon({ d }: { d: string }) {
 export default function Home() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("ECONOMY");
+  const [booking, setBooking] = useState(false);   // formulaire de réservation affiché à la demande
+  const panel = useRef<HTMLDivElement>(null);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [dest, setDest] = useState("CDG");
   const [day, setDay] = useState(isoDay(1));
@@ -92,8 +94,15 @@ export default function Home() {
     search();
   };
 
+  const openBooking = (m: Mode = "ECONOMY") => {
+    setMode(m);
+    setBooking(true);
+    window.setTimeout(() => panel.current?.querySelector<HTMLElement>("select, input")?.focus(), 60);
+  };
+
   const pick = (code: string) => {
     setDest(code);
+    setBooking(true);
     if (mode === "STATUS") setMode("ECONOMY");
     search(code, null);
   };
@@ -112,8 +121,24 @@ export default function Home() {
             Trouvez un vol, connaissez son risque de retard avant de partir et posez vos questions à notre assistant.
           </p>
 
+          {!booking ? (
+            <div className="hero-cta">
+              <button type="button" className="cta-primary" onClick={() => openBooking("ECONOMY")}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                  <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" />
+                </svg>
+                Réserver un vol
+              </button>
+              <button type="button" className="cta-secondary" onClick={() => openBooking("STATUS")}>Statut d'un vol</button>
+            </div>
+          ) : (
+          <div ref={panel} className="booking-panel" role="region" aria-label="Réserver un vol">
+          <div className="booking-panel-head">
           <SegmentedTabs label="Type de recherche" value={mode} onChange={setMode}
                          options={[["ECONOMY", "Économie"], ["BUSINESS", "Affaires"], ["STATUS", "Statut d'un vol"]] as const} />
+          <button type="button" className="icon-btn booking-close" aria-label="Fermer la réservation"
+                  onClick={() => setBooking(false)}>×</button>
+          </div>
 
           <form className="hero-form" onSubmit={submit}>
             {mode === "STATUS" ? (
@@ -151,6 +176,8 @@ export default function Home() {
             </button>
           </form>
           {flightError && <p className="hero-error">Numéro de vol IATA attendu, par exemple AT700.</p>}
+          </div>
+          )}
 
         </div>
       </section>

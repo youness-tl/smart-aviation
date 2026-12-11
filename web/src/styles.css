@@ -889,3 +889,26 @@ footer.flight-card-foot { max-width: none; margin: 0; padding: 12px 0 0; }
   .kpi b { font-size: 1.4rem; }
   .seg-tabs button { padding: 7px 10px; font-size: 0.76rem; }
 }
+
+/* accueil : réservation à la demande (bouton → panneau) */
+.hero-cta { display: flex; flex-wrap: wrap; gap: 10px; }
+.cta-primary {
+  display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 12px; font-size: 1rem;
+  background: #1d4ed8; color: #fff; box-shadow: 0 10px 24px -10px rgba(29, 78, 216, 0.7);
+}
+.cta-primary svg { transform: rotate(45deg); transition: transform var(--dur) var(--ease-spring); }
+.cta-primary:hover:not(:disabled) { background: #1e40af; filter: none; }
+.cta-primary:hover svg { transform: rotate(45deg) translate(2px, -2px); }
+.cta-secondary {
+  padding: 14px 22px; border-radius: 12px; font-size: 1rem; background: rgba(255, 255, 255, 0.85); color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+}
+.cta-secondary:hover:not(:disabled) { background: #fff; filter: none; }
+.booking-panel { animation: sa-rise var(--dur-slow) var(--ease-spring) both; }
+.booking-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.booking-close {
+  width: 32px; height: 32px; margin-bottom: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.1); font-size: 1.1rem; line-height: 1; display: grid; place-items: center; padding: 0;
+}
+.booking-close:hover:not(:disabled) { background: #fff; filter: none; }
+@media (max-width: 860px) { .cta-primary, .cta-secondary { flex: 1 1 100%; justify-content: center; } }
