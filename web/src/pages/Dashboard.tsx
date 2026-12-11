@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import AirlineChart from "../components/AirlineChart";
 import RouteMap, { RouteTable } from "../components/RouteMap";
 import StatTile from "../components/StatTile";
+import { Skeleton } from "../components/ui/motion";
 import { get, type AirlineStat } from "../lib/api";
 import { dateTime } from "../lib/format";
 import { useDashboardSocket } from "../lib/useDashboardSocket";
@@ -11,6 +12,10 @@ const LINK = {
   connexion: { dot: "neutral", text: "Connexion…" },
   reconnexion: { dot: "warning", text: "Reconnexion…" },
 } as const;
+
+function TableSkeleton() {
+  return <div aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} style={{ height: 18, margin: "10px 0" }} />)}</div>;
+}
 
 export default function Dashboard() {
   const { snapshot, state, error } = useDashboardSocket();
@@ -40,12 +45,12 @@ export default function Dashboard() {
       {error && <div className="error-box" style={{ marginBottom: 16 }}>Données momentanément indisponibles : {error}</div>}
 
       <div className="tiles">
-        <StatTile label="Vols du jour" value={c?.vols_du_jour ?? "—"} hint="programme (UTC)" />
-        <StatTile label="En vol" value={c?.en_vol ?? "—"} hint="partis, pas encore arrivés" />
-        <StatTile label="Départs dans les 24 h" value={c?.departs_24h ?? "—"} />
-        <StatTile label="Retards prévus" value={c ? `${c.retards_prevus} / ${c.routes_evaluees}` : "—"}
+        <StatTile index={0} label="Vols du jour" value={c?.vols_du_jour ?? "—"} hint="programme (UTC)" />
+        <StatTile index={1} label="En vol" value={c?.en_vol ?? "—"} hint="partis, pas encore arrivés" />
+        <StatTile index={2} label="Départs dans les 24 h" value={c?.departs_24h ?? "—"} />
+        <StatTile index={3} label="Retards prévus" value={c ? `${c.retards_prevus} / ${c.routes_evaluees}` : "—"}
                   hint="prochaine liaison de chaque route (modèle)" />
-        <StatTile label="Annulés aujourd'hui" value={c?.annules ?? "—"} />
+        <StatTile index={4} label="Annulés aujourd'hui" value={c?.annules ?? "—"} />
       </div>
 
       <div className="grid grid-3-1">
@@ -63,7 +68,7 @@ export default function Dashboard() {
         </section>
         <section className="card">
           <div className="card-head"><h2>Prochains départs</h2></div>
-          {routes.length ? <RouteTable routes={routes} /> : <p className="muted">—</p>}
+          {routes.length ? <RouteTable routes={routes} /> : <TableSkeleton />}
         </section>
       </div>
 

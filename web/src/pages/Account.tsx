@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import NotificationsPanel from "../components/NotificationsPanel";
 import { get, post, put } from "../lib/api";
 import { type Preferences, useAuth } from "../lib/auth";
+import { stagger } from "../components/ui/motion";
 
 interface Reservation {
   id: number;
@@ -167,16 +168,16 @@ export default function Account() {
         </div>
       </div>
       <NotificationsPanel userId={user!.id} />
-      <section className="card" style={{ marginBottom: 16 }}>
+      <section className="card stagger-item" style={{ marginBottom: 16, ...stagger(0) }}>
         <div className="card-head"><h2>Mes voyages</h2></div>
         <Trips />
       </section>
       <div className="grid-2">
-        <section className="card">
+        <section className="card stagger-item" style={stagger(1)}>
           <div className="card-head"><h2>Mon profil</h2></div>
           <ProfileForm />
         </section>
-        <section className="card">
+        <section className="card stagger-item" style={stagger(2)}>
           <div className="card-head"><h2>Sécurité</h2></div>
           <PasswordForm />
         </section>

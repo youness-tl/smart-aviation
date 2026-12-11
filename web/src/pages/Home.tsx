@@ -1,8 +1,11 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PlaneHero from "../components/PlaneHero";
+import { FlightCard, FlightCardSkeleton } from "../components/ui/FlightCard";
+import { stagger } from "../components/ui/motion";
+import { SegmentedTabs } from "../components/ui/SegmentedTabs";
 import { ApiError, get, type FlightOffer, type Snapshot } from "../lib/api";
-import { normalizeFlight, pct } from "../lib/format";
+import { normalizeFlight } from "../lib/format";
 
 interface Destination { iata: string; name: string }
 type Mode = "ECONOMY" | "BUSINESS" | "STATUS";
@@ -110,12 +113,8 @@ export default function Home() {
             Trouvez un vol, connaissez son risque de retard avant de partir et posez vos questions à notre assistant.
           </p>
 
-          <div className="hero-tabs" role="tablist" aria-label="Type de recherche">
-            {([["ECONOMY", "Économie"], ["BUSINESS", "Affaires"], ["STATUS", "Statut d'un vol"]] as const).map(([m, label]) => (
-              <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "active" : ""}
-                      onClick={() => setMode(m)} type="button">{label}</button>
-            ))}
-          </div>
+          <SegmentedTabs label="Type de recherche" value={mode} onChange={setMode}
+                         options={[["ECONOMY", "Économie"], ["BUSINESS", "Affaires"], ["STATUS", "Statut d'un vol"]] as const} />
 
           <form className="hero-form" onSubmit={submit}>
             {mode === "STATUS" ? (
@@ -157,37 +156,27 @@ export default function Home() {
 
       <div ref={results} className="home-section results-anchor">
         {searchError && <div className="error-box">{searchError}</div>}
+        {searching && !offers && (
+          <section aria-busy="true">
+            <p className="eyebrow">Recherche</p>
+            <h2 className="section-title">Recherche des vols…</h2>
+            <div className="flight-grid">{[0, 1, 2].map((i) => <FlightCardSkeleton key={i} />)}</div>
+          </section>
+        )}
         {offers && (
-          <section>
+          <section aria-busy={searching}>
             <p className="eyebrow">Résultats</p>
             <h2 className="section-title">Vols vers {offers.name}</h2>
             {offers.list.length === 0 ? (
               <p className="muted">Aucun vol disponible à cette date (la vente ferme 2 h avant le départ). Essayez un autre jour.</p>
             ) : (
-              <div className="offer-grid">
-                {offers.list.map((o) => {
-                  const risk = o.delay_probability;
-                  const level = risk === undefined ? "neutral" : risk >= 0.6 ? "critical" : risk >= 0.3 ? "warning" : "good";
-                  return (
-                    <article key={o.vol_id} className="offer-card">
-                      <header>
-                        <strong>{o.flight}</strong>
-                        <span className="muted small">{o.classe === "BUSINESS" ? "Affaires" : "Économie"}</span>
-                      </header>
-                      <div className="route"><b>CMN</b><i /><b>{o.arr_iata}</b></div>
-                      <div className="small muted">{o.destination}</div>
-                      <div className="small">Départ {o.sched_dep_local}</div>
-                      <div className="small"><i className={`dot ${level}`} /> Risque de retard {risk === undefined ? "inconnu" : pct(risk)}</div>
-                      <footer>
-                        <span className="price">{Math.round(o.price_mad).toLocaleString("fr-FR")} MAD</span>
-                        <div className="actions">
-                          <Link className="ghost" to={`/flight/${o.flight}`}>Détails</Link>
-                          <Link className="button" to={`/chatbot?q=${encodeURIComponent(o.book_message)}`}>Réserver</Link>
-                        </div>
-                      </footer>
-                    </article>
-                  );
-                })}
+              <div className="flight-grid" key={`${offers.name}-${mode}-${day}`}>
+                {offers.list.map((o, i) => (
+                  <FlightCard key={o.vol_id} offer={o} style={stagger(i)} actions={<>
+                    <Link className="ghost" to={`/flight/${o.flight}`}>Détails</Link>
+                    <Link className="button" to={`/chatbot?q=${encodeURIComponent(o.book_message)}`}>Réserver</Link>
+                  </>} />
+                ))}
               </div>
             )}
             <p className="small muted">Programme et réservations simulés (projet de démonstration) : aucun paiement.
@@ -210,8 +199,8 @@ export default function Home() {
         <p className="eyebrow">La plateforme</p>
         <h2 className="section-title">Une plateforme, quatre services</h2>
         <div className="service-grid">
-          {SERVICES.map((s) => (
-            <Link key={s.to} to={s.to} className="service-card">
+          {SERVICES.map((s, i) => (
+            <Link key={s.to} to={s.to} className="service-card stagger-item" style={stagger(i)}>
               <span className="service-icon"><Icon d={s.icon} /></span>
               <h3>{s.title}</h3>
               <p>{s.text}</p>

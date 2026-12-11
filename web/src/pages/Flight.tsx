@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import ExplanationChart from "../components/ExplanationChart";
 import RiskGauge from "../components/RiskGauge";
+import { Skeleton, stagger } from "../components/ui/motion";
 import { ApiError, post, type DelayPrediction } from "../lib/api";
 import { CONFIDENCE_LABEL, dateTime, normalizeFlight } from "../lib/format";
 
@@ -42,7 +43,7 @@ export default function Flight() {
     <>
       <div className="page-head">
         <div>
-          <h1>Vol {flight}</h1>
+          <h1>Vol <span className="code">{flight}</span></h1>
           {data && <div className="muted">{data.dep_iata} → {data.arr_iata} · départ prévu {dateTime(data.sched_dep_utc)} UTC</div>}
         </div>
         <span className="small muted">
@@ -57,11 +58,21 @@ export default function Flight() {
               <>Erreur : {error.message}</>}
         </div>
       )}
-      {!data && !error && <p className="muted">Calcul de la prédiction…</p>}
+      {!data && !error && (
+        <div className="grid grid-2" aria-busy="true">
+          {[0, 1].map((i) => (
+            <section key={i} className="card">
+              <Skeleton kind="title" /><Skeleton kind="value" width="100%" style={{ height: 160 }} />
+              <Skeleton width="80%" /><Skeleton width="65%" /><Skeleton width="72%" />
+            </section>
+          ))}
+          <span className="sr-only">Calcul de la prédiction…</span>
+        </div>
+      )}
 
       {data && (
         <div className="grid grid-2">
-          <section className="card">
+          <section className="card stagger-item" style={stagger(0)}>
             <h2>Risque de retard</h2>
             <RiskGauge probability={data.probability} threshold={data.decision_threshold} />
             <dl className="facts" style={{ marginTop: 16 }}>
@@ -77,7 +88,7 @@ export default function Flight() {
               <p className="small muted">Données manquantes, remplacées par des valeurs typiques : {data.missing_features.join(", ")}.</p>
             )}
           </section>
-          <section className="card">
+          <section className="card stagger-item" style={stagger(1)}>
             <h2>Pourquoi ce niveau de risque ?</h2>
             <p className="small muted" style={{ marginTop: 0 }}>
               Effet de chaque variable sur la probabilité de CE vol, comparé à un vol typique (médiane des vols

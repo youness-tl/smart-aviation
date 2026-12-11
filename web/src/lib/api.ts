@@ -129,6 +129,7 @@ export interface FlightOffer {
   destination: string;
   sched_dep_utc: string;
   sched_dep_local: string;
+  sched_arr_utc?: string;
   classe: "ECONOMY" | "BUSINESS";
   price_mad: number;
   book_message: string;

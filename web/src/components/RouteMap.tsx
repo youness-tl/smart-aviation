@@ -2,6 +2,8 @@ import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip } from "react-
 import { Link } from "react-router-dom";
 import type { RouteStatus } from "../lib/api";
 import { dateTime, pct } from "../lib/format";
+import { RiskBar, StatusBadge } from "./ui/StatusBadge";
+import { stagger } from "./ui/motion";
 
 const COLOR = { retard_prevu: "#dc3c3d", a_l_heure_prevu: "#0aac23", inconnu: "#9aa0a6" } as const;
 const LABEL = { retard_prevu: "Retard prévu", a_l_heure_prevu: "À l'heure (prévu)", inconnu: "Non évalué" } as const;
@@ -61,17 +63,16 @@ export function RouteTable({ routes }: { routes: RouteStatus[] }) {
           <tr><th>Vol</th><th>Route</th><th>Départ (UTC)</th><th>Probabilité</th><th>Statut prévu</th></tr>
         </thead>
         <tbody>
-          {sorted.map((r) => (
-            <tr key={`${r.flight}-${r.sched_dep_utc}`}>
-              <td><Link to={`/flight/${r.flight}`}>{r.flight}</Link></td>
-              <td>{r.dep_iata} → {r.arr_iata}</td>
+          {sorted.map((r, i) => (
+            <tr key={`${r.flight}-${r.sched_dep_utc}`} className="stagger-item" style={stagger(i)}>
+              <td><Link className="code" to={`/flight/${r.flight}`}>{r.flight}</Link></td>
+              <td className="code">{r.dep_iata} → {r.arr_iata}</td>
               <td className="num">{dateTime(r.sched_dep_utc)}</td>
-              <td className="num">{pct(r.probability, 0)}</td>
+              <td><RiskBar probability={r.probability} /></td>
               <td>
-                <span className="badge">
-                  <i className={`dot ${r.status === "retard_prevu" ? "critical" : r.status === "inconnu" ? "neutral" : "good"}`} />
+                <StatusBadge tone={r.status === "retard_prevu" ? "warning" : r.status === "inconnu" ? "neutral" : "good"}>
                   {LABEL[r.status]}
-                </span>
+                </StatusBadge>
               </td>
             </tr>
           ))}

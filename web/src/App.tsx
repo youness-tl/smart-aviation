@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import ChatLauncher from "./components/ChatLauncher";
+import { PageTransition } from "./components/ui/motion";
 import { RequireAuth, useAuth } from "./lib/auth";
 import { normalizeFlight } from "./lib/format";
 import Account from "./pages/Account";
@@ -72,6 +73,7 @@ export default function App() {
         <UserMenu />
       </header>
       <main>
+        <PageTransition>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
@@ -83,6 +85,7 @@ export default function App() {
           <Route path="/admin/monitoring" element={<AdminMonitoring />} />
           <Route path="*" element={<p>Page introuvable. <NavLink to="/">Retour à l'accueil</NavLink></p>} />
         </Routes>
+        </PageTransition>
       </main>
       <ChatLauncher />
       <footer>

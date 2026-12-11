@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import { del, get, post, type ChatResponse, type FlightOffer } from "../lib/api";
 import { type ChatMessage } from "../lib/chatStorage";
-import { pct } from "../lib/format";
+import { FlightCard } from "./ui/FlightCard";
+import { stagger } from "./ui/motion";
 
 // Conversation avec l'assistant, partagée par la page « Assistant » et la bulle flottante présente sur toutes les pages.
 // La conversation est enregistrée sur le serveur (compte du client) : les deux affichent la même.
@@ -23,24 +24,11 @@ function withoutOfferList(text: string): string {
   return text.split("\n").filter((line) => !/^- \*\*[A-Z0-9]{2}\d{1,4}\*\*/.test(line)).join("\n");
 }
 
-function OfferCard({ offer, disabled, onBook }: { offer: FlightOffer; disabled: boolean; onBook: () => void }) {
-  const risk = offer.delay_probability;
-  const level = risk === undefined ? "neutral" : risk >= 0.6 ? "critical" : risk >= 0.3 ? "warning" : "good";
+function OfferCard({ offer, disabled, onBook, index }: { offer: FlightOffer; disabled: boolean; onBook: () => void;
+                                                         index: number }) {
   return (
-    <div className="offer">
-      <div className="offer-main">
-        <strong>{offer.flight}</strong> <span className="muted">CMN → {offer.arr_iata}</span>
-        <div className="small">{offer.destination} · départ {offer.sched_dep_local}</div>
-        <div className="small muted">
-          <i className={`dot ${level}`} /> risque de retard {risk === undefined ? "inconnu" : pct(risk)}
-          {" · "}{offer.classe === "BUSINESS" ? "Affaires" : "Économie"}
-        </div>
-      </div>
-      <div className="offer-side">
-        <div className="offer-price">{Math.round(offer.price_mad).toLocaleString("fr-FR")} MAD</div>
-        <button onClick={onBook} disabled={disabled}>Réserver</button>
-      </div>
-    </div>
+    <FlightCard compact offer={offer} style={stagger(index)}
+                actions={<button type="button" onClick={onBook} disabled={disabled}>Réserver</button>} />
   );
 }
 
@@ -124,9 +112,9 @@ export function ChatWindow({ chat, compact = false, inputId }: { chat: Chat; com
               : m.content}
             {m.offers && m.offers.length > 0 && (
               <div className="offers">
-                {m.offers.map((o) => (
+                {m.offers.map((o, j) => (
                   <OfferCard key={o.vol_id} offer={o} disabled={busy || i !== messages.length - 1}
-                             onBook={() => go(o.book_message)} />
+                             onBook={() => go(o.book_message)} index={j} />
                 ))}
               </div>
             )}
