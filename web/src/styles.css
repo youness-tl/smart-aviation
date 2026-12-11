@@ -971,3 +971,7 @@ footer.flight-card-foot { max-width: none; margin: 0; padding: 12px 0 0; }
 @media (max-width: 860px) { .bell-pop { position: fixed; left: 12px; right: 12px; top: 72px; width: auto; } }
 .bell-pop { white-space: normal; text-align: left; }
 .bell-message { overflow-wrap: anywhere; min-width: 0; }
+.bell-actions.center { justify-content: center; margin-top: 10px; }
+.bell-actions button.small { padding: 7px 12px; font-size: 0.82rem; }
+.bell-actions button.ghost { background: transparent; color: var(--accent); border: none; font-weight: 600; }
+.bell-actions button.ghost:hover:not(:disabled) { background: var(--surface-2); filter: none; }

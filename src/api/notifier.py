@@ -38,8 +38,8 @@ FROM reservations r JOIN vols v ON v.id = r.vol_id JOIN passagers p ON p.id = r.
 LEFT JOIN comptes c ON c.passager_id = p.id   -- un client inscrit peut refuser ces notifications (Mon espace)
 WHERE r.statut = 'CONFIRMED' AND v.statut <> 'CANCELLED' AND v.heure_dep > %s AND v.heure_dep <= %s
   AND COALESCE((c.preferences->>'notifications')::boolean, TRUE)
-ORDER BY v.heure_dep
 """
+PENDING_ORDER = " ORDER BY v.heure_dep"
 
 INSERT_SQL = """
 INSERT INTO notifications (vol_id, passager_id, reservation_id, message, type, probability, niveau, envoye, envoye_at,
@@ -91,14 +91,21 @@ def compose(name: str, flight: str, destination: str, departure_local: str, pred
             "du départ.")
 
 
-def run_once(predict_fn, horizon_h: int, now_utc: datetime | None = None) -> dict:
-    """Envoie les notifications dues ; retourne un bilan (réservations, vols, notifications créées par niveau)."""
+def run_once(predict_fn, horizon_h: int, now_utc: datetime | None = None, reservation_id: int | None = None) -> dict:
+    """Envoie les notifications dues ; retourne un bilan (réservations, vols, notifications créées par niveau).
+
+    reservation_id : ne traite que cette réservation (notification envoyée dès la confirmation d'un billet).
+    """
     from src.api.booking import DESTINATIONS, local
 
     now_utc = now_utc or datetime.now(timezone.utc)
     start = now_utc.replace(tzinfo=None)
     with db.cursor() as cur:
-        cur.execute(PENDING_SQL, (start, start + timedelta(hours=horizon_h)))
+        if reservation_id is None:
+            cur.execute(PENDING_SQL + PENDING_ORDER, (start, start + timedelta(hours=horizon_h)))
+        else:
+            cur.execute(PENDING_SQL + " AND r.id = %s" + PENDING_ORDER,
+                        (start, start + timedelta(hours=horizon_h), reservation_id))
         rows = cur.fetchall()
     predictions: dict[int, dict | None] = {}
     for _, _, _, _, vol_id, flight, dep, arr, dep_time in rows:
@@ -144,6 +151,15 @@ def mark_read(passager_id: int) -> int:
         cur.execute("""UPDATE notifications SET lu_at = timezone('UTC', now())
                        WHERE passager_id = %s AND type = 'risque_retard' AND lu_at IS NULL""", (passager_id,))
         return cur.rowcount
+
+
+def notify_booking(reservation_id: int, predict_fn, horizon_h: int) -> dict | None:
+    """Notification immédiate d'une nouvelle réservation (si le départ est dans l'horizon) ; jamais bloquant."""
+    try:
+        return run_once(predict_fn, horizon_h, reservation_id=reservation_id)
+    except Exception as e:  # noqa: BLE001 - la réservation reste confirmée ; le cycle périodique rattrapera
+        log.warning("notify_booking_failed", reservation_id=reservation_id, detail=str(e)[:150])
+        return None
 
 
 class Notifier:

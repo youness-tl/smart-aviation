@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dateTime } from "../lib/format";
@@ -12,6 +12,10 @@ const TONE: Record<PassengerNotification["niveau"], Tone> = { faible: "good", mo
 const LABEL = { faible: "Risque faible", modere: "Risque modéré", eleve: "Risque élevé" } as const;
 const TITLE = { faible: "Vol à l'heure prévu", modere: "Retard possible", eleve: "Retard probable" } as const;
 const POLL_MS = 30_000;
+const HORIZON_H = 72;
+
+interface Trip { reference: string; flight: string; destination: string; sched_dep_utc: string; sched_dep_local: string;
+                 status: string; upcoming: boolean }
 
 function ago(iso: string): string {
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -31,7 +35,9 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [fresh, setFresh] = useState<Set<number>>(new Set());   // non lues au moment de l'ouverture
+  const [trips, setTrips] = useState<Trip[] | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
 
   const load = useCallback(() => {
     get<{ unread: number; notifications: PassengerNotification[] }>("/me/notifications")
@@ -63,13 +69,23 @@ export default function NotificationBell() {
     setFresh(news);
     setExpanded(items.find((n) => !n.read)?.id ?? null);   // la plus récente non lue s'ouvre directement
     setOpen(true);
+    load();
+    if (!items.length) {                          // liste vide : on explique pourquoi à partir des réservations
+      get<{ reservations: Trip[] }>("/me/reservations").then((r) => setTrips(r.reservations)).catch(() => setTrips([]));
+    }
     if (news.size) {                              // ouvrir la liste vaut lecture
       post("/me/notifications/read", {}).then(load).catch(() => undefined);
       setUnread(0);
     }
   };
 
+  const go = (to: string) => { setOpen(false); navigate(to); };
+
   if (!user) return null;
+  const upcoming = (trips ?? []).filter((t) => t.status === "CONFIRMED" && t.upcoming)
+    .sort((a, b) => a.sched_dep_utc.localeCompare(b.sched_dep_utc));
+  const next = upcoming[0];
+  const hoursToNext = next ? (new Date(next.sched_dep_utc).getTime() - Date.now()) / 3_600_000 : null;
   return (
     <div className="notif-bell" ref={root}>
       <button type="button" className={`bell-btn${unread ? " has-unread" : ""}`} onClick={toggle} aria-expanded={open}
@@ -94,8 +110,37 @@ export default function NotificationBell() {
           {items.length === 0 ? (
             <div className="bell-empty">
               <p><strong>Aucune notification</strong></p>
-              <p className="small muted">L'assistant vous préviendra ici si un de vos prochains vols risque d'être retardé.</p>
-              <Link to="/chatbot" className="button small">Réserver un vol</Link>
+              {trips === null ? (
+                <p className="small muted">Vérification de vos voyages…</p>
+              ) : next && hoursToNext !== null && hoursToNext > HORIZON_H ? (
+                <p className="small muted">
+                  Votre prochain vol <span className="code">{next.flight}</span> ({next.destination}, le {next.sched_dep_local})
+                  part dans plus de {HORIZON_H} h : l'assistant vous préviendra du risque de retard {HORIZON_H} h avant
+                  le départ.
+                </p>
+              ) : next ? (
+                <p className="small muted">
+                  Le risque de retard de votre vol <span className="code">{next.flight}</span> est en cours de calcul :
+                  la notification arrive dans quelques instants.
+                </p>
+              ) : (
+                <p className="small muted">
+                  Vous n'avez pas de vol à venir{(trips ?? []).length ? " (vos réservations concernent des vols déjà partis)" : ""}.
+                  Réservez un vol : l'assistant vous préviendra ici si son départ risque d'être retardé.
+                </p>
+              )}
+              <div className="bell-actions center">
+                {next ? (
+                  <button type="button" className="small" onClick={() => go(`/flight/${next.flight}`)}>
+                    Voir le risque du vol {next.flight}
+                  </button>
+                ) : (
+                  <button type="button" className="small" onClick={() => go("/chatbot?q=Je veux réserver un vol")}>
+                    Réserver un vol
+                  </button>
+                )}
+                <button type="button" className="ghost small" onClick={() => go("/mon-espace")}>Mes voyages</button>
+              </div>
             </div>
           ) : (
             <ul className="bell-list">
@@ -118,8 +163,10 @@ export default function NotificationBell() {
                         <RiskBar probability={n.probability} label={`Probabilité de retard du vol ${n.flight}`} />
                         <div className="bell-message"><ReactMarkdown>{n.message}</ReactMarkdown></div>
                         <div className="bell-actions">
-                          <Link to={`/flight/${n.flight}`} className="button small">Voir le détail du vol</Link>
-                          <Link to="/mon-espace" className="ghost small">Mes voyages</Link>
+                          <button type="button" className="small" onClick={() => go(`/flight/${n.flight}`)}>
+                            Voir le détail du vol
+                          </button>
+                          <button type="button" className="ghost small" onClick={() => go("/mon-espace")}>Mes voyages</button>
                         </div>
                       </div>
                     )}

@@ -8,16 +8,17 @@ export default function Chatbot() {
   const { user } = useAuth();
   const chat = useChat(user!.id);
   const [params, setParams] = useSearchParams();
-  const asked = useRef(false);
+  const asked = useRef<string | null>(null);
+  const q = params.get("q");
 
-  useEffect(() => {   // question transmise par l'accueil (/chatbot?q=...) : envoyée une seule fois
-    const q = params.get("q");
-    if (q && !asked.current && chat.loaded) {
-      asked.current = true;
+  useEffect(() => {   // question transmise par un lien (/chatbot?q=...), même si la page est déjà ouverte
+    if (q && chat.loaded && asked.current !== q) {
+      asked.current = q;                          // jamais envoyée deux fois (double effet du mode strict)
       setParams({}, { replace: true });
       chat.send(q);
     }
-  }, [chat.loaded]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (!q) asked.current = null;
+  }, [chat.loaded, q]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

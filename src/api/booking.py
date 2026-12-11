@@ -335,7 +335,8 @@ def book(user_id: int, intent: Intent, now_utc: datetime, prefs: dict | None = N
             + "\n"
             f"Vous pouvez suivre le risque de retard de ce vol sur sa fiche, ou annuler avec « annuler ma réservation "
             f"{ref} ».\n\n_Réservation simulée (projet de démonstration) : aucun paiement n'est demandé ni effectué._")
-    return {"response": text, "booking": {"reference": ref, "flight": flight, "dep_iata": HUB, "arr_iata": dest,
+    return {"response": text, "booking": {"reservation_id": rid, "reference": ref, "flight": flight,
+                                          "dep_iata": HUB, "arr_iata": dest,
                                           "sched_dep_utc": dep.replace(tzinfo=timezone.utc).isoformat(),
                                           "classe": classe, "seat": seat, "price_mad": float(amount),
                                           "created": created}}
@@ -412,7 +413,13 @@ def handle(user_id: int, message: str, predict_fn, now_utc: datetime | None = No
         if intent.kind == "trips":
             return trips(user_id, now_utc)
         if intent.kind == "book":
-            return book(user_id, intent, now_utc, prefs)
+            result = book(user_id, intent, now_utc, prefs)
+            if result["booking"]["created"] and predict_fn is not None:   # prévenu tout de suite, pas au cycle suivant
+                from src.api import notifier
+                from src.api.config import settings
+
+                notifier.notify_booking(result["booking"]["reservation_id"], predict_fn, settings.notify_horizon_h)
+            return result
         if intent.kind == "cancel":
             return cancel(user_id, intent, now_utc)
         return search(intent, predict_fn, now_utc)
