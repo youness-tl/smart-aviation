@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import ChatLauncher from "./components/ChatLauncher";
+import NotificationBell from "./components/NotificationBell";
 import { PageTransition } from "./components/ui/motion";
 import { RequireAuth, useAuth } from "./lib/auth";
 import { normalizeFlight } from "./lib/format";
@@ -49,6 +50,7 @@ function UserMenu() {
   }
   return (
     <div className="user-menu">
+      <NotificationBell />
       <NavLink to="/mon-espace" className="account-link" title="Mon espace client">
         <span className="avatar" aria-hidden="true">{user.prenom.charAt(0).toUpperCase()}</span>{user.prenom}
       </NavLink>

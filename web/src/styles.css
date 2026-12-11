@@ -912,3 +912,62 @@ footer.flight-card-foot { max-width: none; margin: 0; padding: 12px 0 0; }
 }
 .booking-close:hover:not(:disabled) { background: #fff; filter: none; }
 @media (max-width: 860px) { .cta-primary, .cta-secondary { flex: 1 1 100%; justify-content: center; } }
+
+/* ---------------------------------------------------------------- cloche de notifications (en-tête) */
+.user-menu { display: flex; align-items: center; gap: 10px; }
+.notif-bell { position: relative; }
+.bell-btn {
+  position: relative; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; padding: 0;
+  background: transparent; color: var(--text-secondary); border: 1px solid var(--border);
+}
+.bell-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink-strong); filter: none; }
+.bell-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.bell-btn.has-unread svg { animation: sa-ring 2.4s var(--ease-out) 0.4s 2; transform-origin: 50% 10%; }
+@keyframes sa-ring {
+  0%, 30%, 100% { transform: rotate(0); } 5% { transform: rotate(14deg); } 10% { transform: rotate(-12deg); }
+  15% { transform: rotate(8deg); } 20% { transform: rotate(-5deg); }
+}
+.bell-count {
+  position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--status-critical); color: #fff; font-size: 0.68rem; font-weight: 700; line-height: 18px; text-align: center;
+  box-shadow: 0 0 0 2px var(--surface-1); font-variant-numeric: tabular-nums; animation: sa-fade var(--dur) var(--ease-out);
+}
+.bell-pop {
+  position: absolute; right: 0; top: calc(100% + 10px); z-index: 1200; width: min(400px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - 100px)); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.35); color: var(--text-primary);
+  animation: sa-rise var(--dur) var(--ease-spring) both; transform-origin: top right;
+}
+.bell-pop-head { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.bell-pop-head div { display: flex; flex-direction: column; gap: 2px; }
+.bell-pop-head strong { color: var(--ink-strong); font-size: 0.98rem; }
+.bell-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+.bell-item { border-radius: var(--radius); }
+.bell-item + .bell-item { margin-top: 2px; }
+.bell-item.fresh { background: var(--accent-soft); }
+.bell-item.open { background: var(--surface-2); }
+.bell-item-head {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px; text-align: left; background: transparent;
+  color: inherit; border: none; border-radius: var(--radius); font-weight: 400;
+}
+.bell-item-head:hover:not(:disabled) { background: var(--surface-2); filter: none; }
+.bell-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bell-item-title { font-weight: 600; font-size: 0.88rem; color: var(--ink-strong); }
+.bell-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.bell-dot.good { background: var(--status-good); }
+.bell-dot.warning { background: var(--status-warning); }
+.bell-dot.critical { background: var(--status-critical); }
+.bell-detail { padding: 4px 12px 14px 30px; display: flex; flex-direction: column; gap: 10px; animation: sa-rise var(--dur) var(--ease-out); }
+.bell-message { font-size: 0.86rem; line-height: 1.5; color: var(--text-primary); }
+.bell-message p { margin: 0 0 6px; }
+.bell-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bell-actions .button.small { padding: 7px 12px; font-size: 0.82rem; text-decoration: none; }
+.bell-actions .ghost { font-size: 0.82rem; font-weight: 600; text-decoration: none; padding: 7px 8px; }
+.bell-empty { padding: 26px 20px; text-align: center; }
+.bell-empty p { margin: 0 0 6px; }
+.bell-empty .button { margin-top: 8px; text-decoration: none; }
+.bell-pop-foot { padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface-2); }
+@media (max-width: 860px) { .bell-pop { position: fixed; left: 12px; right: 12px; top: 72px; width: auto; } }
+.bell-pop { white-space: normal; text-align: left; }
+.bell-message { overflow-wrap: anywhere; min-width: 0; }
