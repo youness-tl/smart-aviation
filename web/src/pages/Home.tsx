@@ -27,15 +27,6 @@ const SERVICES = [
     text: "Qualité du modèle (AUC), dérive des données, alertes et ré-entraînement automatique." },
 ];
 
-const PIPELINE = [
-  { step: "Ingestion", tech: "Kafka · AirLabs · OpenSky · BTS" },
-  { step: "Lakehouse", tech: "Spark · Delta Lake · MinIO" },
-  { step: "Modèles", tech: "scikit-learn · MLflow · DVC" },
-  { step: "Orchestration", tech: "Airflow" },
-  { step: "Services", tech: "FastAPI · pgvector · Ollama" },
-  { step: "Supervision", tech: "Evidently · Prometheus · Grafana" },
-];
-
 function isoDay(offset: number): string {
   const d = new Date();
   d.setDate(d.getDate() + offset);
@@ -161,12 +152,6 @@ export default function Home() {
           </form>
           {flightError && <p className="hero-error">Numéro de vol IATA attendu, par exemple AT700.</p>}
 
-          <div className="quick-links">
-            <button type="button" onClick={() => setMode("STATUS")}>Statut d'un vol <span>›</span></button>
-            <Link to="/chatbot?q=Ma valise est arrivée abîmée, que faire ?">Infos bagages <span>›</span></Link>
-            <Link to="/chatbot?q=Mon vol a 4 heures de retard, ai-je droit à une indemnisation ?">Vos droits <span>›</span></Link>
-            <Link to="/dashboard">Tableau de bord <span>›</span></Link>
-          </div>
         </div>
       </section>
 
@@ -234,21 +219,6 @@ export default function Home() {
             </Link>
           ))}
         </div>
-      </section>
-
-      <section className="home-section">
-        <p className="eyebrow">Sous le capot</p>
-        <h2 className="section-title">Comment ça marche</h2>
-        <p className="muted" style={{ maxWidth: 760 }}>
-          Smart Aviation est une plateforme Big Data et MLOps : les données de vols et de météo sont collectées en continu,
-          nettoyées dans un lakehouse, transformées en variables pour un modèle qui prédit les retards de plus de 15 minutes,
-          puis servies par une API et surveillées en production.
-        </p>
-        <ol className="pipeline">
-          {PIPELINE.map((p, i) => (
-            <li key={p.step}><span className="n">{String(i + 1).padStart(2, "0")}</span><b>{p.step}</b><span>{p.tech}</span></li>
-          ))}
-        </ol>
       </section>
 
       <section className="home-section">
