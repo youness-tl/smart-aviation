@@ -51,6 +51,8 @@ class Settings:
     ws_interval_s: float = float(os.environ.get("SA_WS_INTERVAL_S", "5"))
     notify_interval_s: int = int(os.environ.get("SA_NOTIFY_INTERVAL_S", "900"))   # notifications de risque (0 = jamais)
     notify_horizon_h: int = int(os.environ.get("SA_NOTIFY_HORIZON_H", "72"))      # départs concernés
+    live_interval_min: int = int(os.environ.get("SA_LIVE_INTERVAL_MIN", "60"))   # vols réels AirLabs (0 = jamais)
+    live_stale_h: int = int(os.environ.get("SA_LIVE_STALE_H", "3"))   # au-delà, retour au programme simulé
 
 
 settings = Settings()

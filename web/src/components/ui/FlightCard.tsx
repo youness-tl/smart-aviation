@@ -45,6 +45,7 @@ export function FlightCard({ offer, actions, compact = false, style }: {
         </div>
         <StatusBadge tone={tone}>{RISK_TEXT[tone]}</StatusBadge>
       </header>
+      {offer.source === "airlabs" && <span className="source-tag live" title="Horaire réel relevé chez AirLabs">vol réel</span>}
       <div className="trajectory">
         <div className="end">
           <span className="iata">{offer.dep_iata}</span>

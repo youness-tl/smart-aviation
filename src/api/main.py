@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
-from src.api import auth, db, explain, features, model_loader, notifier, rag_service, web
+from src.api import auth, db, explain, features, live_flights, model_loader, notifier, rag_service, web
 from src.api.config import settings
 from src.api.schemas import (FEATURES_SCHEMA, AnomalyRequest, AnomalyResponse, ChatRequest, ChatResponse,
                              DelayRequest, DelayResponse, PassengerProfile)
@@ -53,12 +53,14 @@ async def lifespan(app: FastAPI):
         db.init_schema()
         notifier.ensure_schema()
         auth.ensure_schema()
+        live_flights.ensure_schema()
     except Exception as e:  # noqa: BLE001 - l'API démarre même si PostgreSQL est momentanément indisponible
         log.warning("db_init_failed", detail=str(e)[:200])
     if settings.index_on_startup:   # base de connaissances de l'image -> pgvector (idempotent, en arrière-plan)
         threading.Thread(target=index_knowledge, daemon=True).start()
     web.board.start(predict_route, settings.dashboard_refresh_s)   # prédictions des routes du tableau de bord
     notifier.notifier.start(predict_route, settings.notify_interval_s, settings.notify_horizon_h)   # risque -> clients
+    live_flights.live.start(settings.live_interval_min, on_success=lambda: web.board.refresh(predict_route))
     yield
 
 
@@ -191,6 +193,27 @@ def admin_notify_status():
     return {"last_run": notifier.notifier.last, "interval_s": settings.notify_interval_s,
             "horizon_h": settings.notify_horizon_h,
             "totals": {n: {"notifications": c, "clients": p} for n, c, p in rows}}
+
+
+# ---------------------------------------------------------------- vols réels (AirLabs)
+@app.get("/live/status")
+def live_status():
+    """Source des vols affichés (réels AirLabs ou programme simulé), dernier relevé, quota. Sans donnée sensible."""
+    try:
+        return live_flights.status()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"état indisponible : {str(e)[:150]}") from e
+
+
+@app.post("/admin/live-sync", dependencies=[Depends(web.require_admin)])
+def admin_live_sync():
+    """Relevé AirLabs immédiat (sinon toutes les SA_LIVE_INTERVAL_MIN minutes) ; consomme 1 appel du quota."""
+    try:
+        result = live_flights.live.run()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"relevé impossible : {str(e)[:200]}") from e
+    web.board.refresh(predict_route)
+    return {**result, "status": live_flights.status()}
 
 
 # ---------------------------------------------------------------- recherche de vols (page d'accueil)

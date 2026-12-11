@@ -54,13 +54,22 @@ export default function RouteMap({ routes }: { routes: RouteStatus[] }) {
   );
 }
 
+/** Ce qu'annonce la compagnie (vol réel AirLabs) ; « simulé » pour le programme de secours. */
+function Announced({ r }: { r: RouteStatus }) {
+  if (r.source !== "airlabs") return <span className="source-tag sim">simulé</span>;
+  if (r.real_status === "CANCELLED") return <StatusBadge tone="critical">Annulé</StatusBadge>;
+  const d = r.announced_delay_min ?? 0;
+  if (d >= 15) return <StatusBadge tone="warning">{`Retard ${d} min`}</StatusBadge>;
+  return <StatusBadge tone="info">{d > 0 ? `À l'heure (+${d} min)` : "À l'heure"}</StatusBadge>;
+}
+
 export function RouteTable({ routes }: { routes: RouteStatus[] }) {
   const sorted = [...routes].sort((a, b) => (b.probability ?? -1) - (a.probability ?? -1));
   return (
     <div className="table-scroll">
       <table>
         <thead>
-          <tr><th>Vol</th><th>Route</th><th>Départ (UTC)</th><th>Probabilité</th><th>Statut prévu</th></tr>
+          <tr><th>Vol</th><th>Route</th><th>Départ (UTC)</th><th>Annoncé</th><th>Probabilité</th><th>Statut prévu</th></tr>
         </thead>
         <tbody>
           {sorted.map((r, i) => (
@@ -68,6 +77,7 @@ export function RouteTable({ routes }: { routes: RouteStatus[] }) {
               <td><Link className="code" to={`/flight/${r.flight}`}>{r.flight}</Link></td>
               <td className="code">{r.dep_iata} → {r.arr_iata}</td>
               <td className="num">{dateTime(r.sched_dep_utc)}</td>
+              <td><Announced r={r} /></td>
               <td><RiskBar probability={r.probability} /></td>
               <td>
                 <StatusBadge tone={r.status === "retard_prevu" ? "warning" : r.status === "inconnu" ? "neutral" : "good"}>

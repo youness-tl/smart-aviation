@@ -222,7 +222,7 @@ def day_window(day: date) -> tuple[datetime, datetime]:
 
 
 def departures(dest: str, day: date | None, now_utc: datetime, limit: int = 3) -> list[tuple]:
-    sql = """SELECT id, numero_vol, compagnie, aeroport_arr, heure_dep, heure_arr FROM vols
+    sql = """SELECT id, numero_vol, compagnie, aeroport_arr, heure_dep, heure_arr, source FROM vols_visibles
              WHERE aeroport_dep = %s AND aeroport_arr = %s AND statut <> 'CANCELLED' AND heure_dep >= %s"""
     args: list = [HUB, dest, (now_utc + MIN_LEAD).replace(tzinfo=None)]
     if day is not None:   # jour du départ à Casablanca
@@ -252,7 +252,7 @@ def search(intent: Intent, predict_fn, now_utc: datetime) -> dict:
                             "Un vol pour Montréal le 20/12"]}
     offers = []
     for dest in intent.destinations[:2]:
-        for vol_id, flight, airline, arr, dep, arr_time in departures(dest, intent.day, now_utc):
+        for vol_id, flight, airline, arr, dep, arr_time, source in departures(dest, intent.day, now_utc):
             dep_utc = dep.replace(tzinfo=timezone.utc)
             offer = {"vol_id": vol_id, "flight": flight, "airline": airline, "dep_iata": HUB, "arr_iata": arr,
                      "destination": DESTINATIONS[arr][0], "sched_dep_utc": dep_utc.isoformat(),
@@ -261,7 +261,7 @@ def search(intent: Intent, predict_fn, now_utc: datetime) -> dict:
                      + (" en classe affaires" if intent.classe == "BUSINESS" else ""),
                      "sched_arr_utc": arr_time.replace(tzinfo=timezone.utc).isoformat()
                      if arr_time else None, "classe": intent.classe,
-                     "price_mad": price(arr, intent.classe, dep_utc, now_utc)}
+                     "price_mad": price(arr, intent.classe, dep_utc, now_utc), "source": source}
             try:
                 p = predict_fn(flight, HUB, arr, dep_utc)
                 offer.update(delay_probability=p["probability"], delay_predicted=bool(p["is_delayed"]))
@@ -290,9 +290,10 @@ def book(user_id: int, intent: Intent, now_utc: datetime, prefs: dict | None = N
     name = passenger_name(user_id)
     if name is None:
         raise BookingError(f"Passager n°{user_id} inconnu : choisissez un numéro de passager existant (1 à 603).")
-    sql = """SELECT id, numero_vol, aeroport_arr, heure_dep FROM vols
-             WHERE numero_vol = %s AND aeroport_dep = %s AND statut <> 'CANCELLED' AND heure_dep >= %s"""
-    args: list = [intent.flight, HUB, (now_utc + MIN_LEAD).replace(tzinfo=None)]
+    sql = """SELECT id, numero_vol, aeroport_arr, heure_dep FROM vols_visibles
+             WHERE numero_vol = %s AND aeroport_dep = %s AND statut <> 'CANCELLED' AND heure_dep >= %s
+               AND aeroport_arr = ANY(%s)"""   # destinations desservies (tarifs) ; un vol réel ailleurs : non vendu
+    args: list = [intent.flight, HUB, (now_utc + MIN_LEAD).replace(tzinfo=None), list(DESTINATIONS)]
     if intent.day is not None:   # même journée (heure de Casablanca) que l'offre affichée
         sql += " AND heure_dep >= %s AND heure_dep < %s"
         args += list(day_window(intent.day))

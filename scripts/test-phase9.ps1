@@ -92,7 +92,8 @@ Test-Step "Carte : routes prédites avec coordonnées et statut" {
     $r = @($routes.routes)
     $r.Count -gt 0 -and $r[0].dep_lat -ne $null -and $r[0].status -in @("retard_prevu", "a_l_heure_prevu", "inconnu") }
 $summary = Get-Json "/api/dashboard/summary"
-Test-Step "Compteurs du tableau de bord" { $summary.type -eq "snapshot" -and $summary.counts.vols_du_jour -ge 0 -and $summary.synthetic_schedule }
+Test-Step "Compteurs du tableau de bord" { $summary.type -eq "snapshot" -and $summary.counts.vols_du_jour -ge 0 -and
+    ($summary.synthetic_schedule -eq ($summary.live.source -ne "airlabs")) }   # simulé <=> pas de relevé AirLabs récent
 $air = Get-Json "/api/dashboard/airlines"
 Test-Step "Taux de retard par compagnie (noms, taux entre 0 et 1)" {
     $a = @($air.airlines); $a.Count -ge 5 -and $a[0].name -and $a[0].delay_rate -ge 0 -and $a[0].delay_rate -le 1 }
@@ -150,6 +151,12 @@ Test-Step "Réentraînement sans jeton refusé" {
     catch { [int]$_.Exception.Response.StatusCode -eq 401 } }
 Test-Step "Suivi d'un run inexistant : 404" {
     (Get-Status "/api/admin/retrain/run_inexistant" @{ "X-Admin-Token" = $token }) -eq 404 }
+$live = Get-Json "/api/live/status"
+Test-Step "Vols réels : source annoncée (AirLabs ou simulation) et quota suivi" {
+    $live.source -in @("airlabs", "simulation") -and $live.quota.limit -gt 0 -and ($live.quota.used -le $live.quota.limit) }
+Test-Step "Vols réels : relevé forcé refusé sans jeton" {
+    try { Invoke-RestMethod -Uri "$web/api/admin/live-sync" -Method Post | Out-Null; $false }
+    catch { [int]$_.Exception.Response.StatusCode -eq 401 } }
 Test-Step "Notifications : envoi refusé sans jeton" {
     try { Invoke-RestMethod -Uri "$web/api/admin/notify-delays" -Method Post | Out-Null; $false }
     catch { [int]$_.Exception.Response.StatusCode -eq 401 } }

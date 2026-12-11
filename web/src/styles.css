@@ -975,3 +975,15 @@ footer.flight-card-foot { max-width: none; margin: 0; padding: 12px 0 0; }
 .bell-actions button.small { padding: 7px 12px; font-size: 0.82rem; }
 .bell-actions button.ghost { background: transparent; color: var(--accent); border: none; font-weight: 600; }
 .bell-actions button.ghost:hover:not(:disabled) { background: var(--surface-2); filter: none; }
+
+/* source des vols : réels (AirLabs) ou programme simulé */
+.source-tag {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem;
+  font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; vertical-align: middle;
+}
+.source-tag.live { background: var(--good-bg); color: var(--good-text); }
+.source-tag.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.source-tag.sim { background: var(--surface-2); color: var(--text-secondary); font-weight: 600; }
+.flight-card > .source-tag { align-self: flex-start; margin-top: -4px; }
+.notice.live { border-left-color: var(--status-good); }
+.notice.live .source-tag { margin-right: 6px; }

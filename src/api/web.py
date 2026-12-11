@@ -46,17 +46,19 @@ AIRLINE_NAMES = {   # compagnies du jeu BTS (janvier 2024) et du programme simul
 
 COUNTS_SQL = """
 SELECT count(*) FILTER (WHERE heure_dep::date = d.today)                                   AS vols_du_jour,
-       count(*) FILTER (WHERE heure_dep <= d.now AND heure_arr > d.now AND statut <> 'CANCELLED') AS en_vol,
+       count(*) FILTER (WHERE statut = 'ACTIVE' OR (source = 'simulation' AND heure_dep <= d.now
+                          AND heure_arr > d.now AND statut <> 'CANCELLED'))              AS en_vol,
        count(*) FILTER (WHERE heure_dep::date = d.today AND statut = 'CANCELLED')         AS annules,
        count(*) FILTER (WHERE heure_dep::date = d.today
                           AND (statut = 'DELAYED' OR retard_minutes > 15))                AS retards_signales,
        count(*) FILTER (WHERE heure_dep > d.now AND heure_dep <= d.now + interval '24 hours') AS departs_24h
-FROM vols, (SELECT timezone('UTC', now()) AS now, timezone('UTC', now())::date AS today) d
+FROM vols_visibles, (SELECT timezone('UTC', now()) AS now, timezone('UTC', now())::date AS today) d
 """
 
 NEXT_DEPARTURES_SQL = """
-SELECT DISTINCT ON (aeroport_dep, aeroport_arr) numero_vol, aeroport_dep, aeroport_arr, heure_dep, compagnie
-FROM vols
+SELECT DISTINCT ON (aeroport_dep, aeroport_arr) numero_vol, aeroport_dep, aeroport_arr, heure_dep, compagnie,
+       source, statut, retard_minutes
+FROM vols_visibles
 WHERE heure_dep > timezone('UTC', now()) AND heure_dep <= timezone('UTC', now()) + interval '48 hours'
   AND statut <> 'CANCELLED'
 ORDER BY aeroport_dep, aeroport_arr, heure_dep
@@ -83,9 +85,10 @@ class RouteBoard:
             cur.execute(NEXT_DEPARTURES_SQL)
             rows = cur.fetchall()
         routes = []
-        for flight, dep, arr, sched, airline in rows:
+        for flight, dep, arr, sched, airline, source, real_status, delay in rows:
             entry = {"flight": flight, "dep_iata": dep, "arr_iata": arr, "airline": airline,
-                     "sched_dep_utc": sched.replace(tzinfo=timezone.utc), "status": "inconnu"}
+                     "sched_dep_utc": sched.replace(tzinfo=timezone.utc), "status": "inconnu",
+                     "source": source, "real_status": real_status, "announced_delay_min": delay or 0}
             try:
                 a, b = features.airport(dep), features.airport(arr)
                 entry.update(dep_lat=a.lat, dep_lon=a.lon, arr_lat=b.lat, arr_lon=b.lon)
@@ -137,10 +140,17 @@ def counts_from_db() -> dict:
 
 
 def dashboard_snapshot() -> dict:
+    from src.api import live_flights
+
     snap = board.snapshot()
+    try:
+        live = live_flights.status()
+    except Exception:  # noqa: BLE001 - le tableau de bord reste disponible sans l'état AirLabs
+        live = {"active": False, "source": "simulation"}
     return {"type": "snapshot", "server_time": datetime.now(timezone.utc),
             "counts": summarize(counts_from_db(), snap["routes"]), "routes": snap["routes"],
-            "routes_updated_at": snap["updated_at"], "routes_error": snap["error"], "synthetic_schedule": True}
+            "routes_updated_at": snap["updated_at"], "routes_error": snap["error"],
+            "synthetic_schedule": not live.get("active"), "live": live}
 
 
 @router.get("/web/config")

@@ -75,6 +75,9 @@ export interface RouteStatus {
   airline: string;
   sched_dep_utc: string;
   status: "retard_prevu" | "a_l_heure_prevu" | "inconnu";
+  source?: "airlabs" | "simulation";
+  real_status?: string;
+  announced_delay_min?: number;
   probability?: number;
   is_delayed?: number;
   decision_threshold?: number;
@@ -103,6 +106,20 @@ export interface Snapshot {
   routes_updated_at: string | null;
   routes_error: string | null;
   synthetic_schedule: boolean;
+  live?: LiveStatus;
+}
+
+/** Source des vols : réels (AirLabs) ou programme simulé (GET /live/status). */
+export interface LiveStatus {
+  configured: boolean;
+  active: boolean;
+  source: "airlabs" | "simulation";
+  last_ok_at: string | null;
+  window_start: string | null;
+  window_end: string | null;
+  flights: number | null;
+  last_error: string | null;
+  quota?: { used: number; limit: number; month: string };
 }
 
 export interface AirlineStat {
@@ -135,6 +152,7 @@ export interface FlightOffer {
   book_message: string;
   delay_probability?: number;
   delay_predicted?: boolean;
+  source?: "airlabs" | "simulation";
 }
 
 export interface Booking {
