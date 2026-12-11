@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChatWindow, useChat } from "../components/ChatWindow";
-import NotificationsPanel from "../components/NotificationsPanel";
 import { useAuth } from "../lib/auth";
 
 export default function Chatbot() {
@@ -38,7 +37,6 @@ export default function Chatbot() {
           </button>
         </div>
       </div>
-      <NotificationsPanel userId={user!.id} />
       <section className="card chat">
         <ChatWindow chat={chat} inputId="chat-input" />
       </section>

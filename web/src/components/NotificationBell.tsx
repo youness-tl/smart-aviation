@@ -4,9 +4,18 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dateTime } from "../lib/format";
-import type { PassengerNotification } from "./NotificationsPanel";
 import { RiskBar, StatusBadge, type Tone } from "./ui/StatusBadge";
 import { stagger } from "./ui/motion";
+
+export interface PassengerNotification {
+  id: number;
+  flight: string;
+  message: string;
+  probability: number;
+  niveau: "faible" | "modere" | "eleve";
+  created_at: string;
+  read: boolean;
+}
 
 const TONE: Record<PassengerNotification["niveau"], Tone> = { faible: "good", modere: "warning", eleve: "critical" };
 const LABEL = { faible: "Risque faible", modere: "Risque modéré", eleve: "Risque élevé" } as const;

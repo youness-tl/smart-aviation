@@ -1,6 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import NotificationsPanel from "../components/NotificationsPanel";
 import { get, post, put } from "../lib/api";
 import { type Preferences, useAuth } from "../lib/auth";
 import { stagger } from "../components/ui/motion";
@@ -167,7 +166,6 @@ export default function Account() {
           <button className="secondary" onClick={async () => { await logout(); navigate("/"); }}>Se déconnecter</button>
         </div>
       </div>
-      <NotificationsPanel userId={user!.id} />
       <section className="card stagger-item" style={{ marginBottom: 16, ...stagger(0) }}>
         <div className="card-head"><h2>Mes voyages</h2></div>
         <Trips />
