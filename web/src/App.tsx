@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import ChatLauncher from "./components/ChatLauncher";
 import { RequireAuth, useAuth } from "./lib/auth";
 import { normalizeFlight } from "./lib/format";
 import Account from "./pages/Account";
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="*" element={<p>Page introuvable. <NavLink to="/">Retour à l'accueil</NavLink></p>} />
         </Routes>
       </main>
+      <ChatLauncher />
       <footer>
         Projet de démonstration : programme des vols et réservations simulés, prédictions statistiques indicatives
         (jamais un statut officiel). Fonds de carte © contributeurs OpenStreetMap.
