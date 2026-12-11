@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PlaneHero from "../components/PlaneHero";
 import { FlightCard, FlightCardSkeleton } from "../components/ui/FlightCard";
-import { stagger } from "../components/ui/motion";
+import { Skeleton, stagger } from "../components/ui/motion";
 import { SegmentedTabs } from "../components/ui/SegmentedTabs";
 import { ApiError, get, type FlightOffer, type Snapshot } from "../lib/api";
 import { normalizeFlight } from "../lib/format";
@@ -104,10 +104,9 @@ export default function Home() {
       <section className="hero">
         <PlaneHero />
         <div className="hero-content">
-          <p className="eyebrow">Smart Aviation · au départ de Casablanca</p>
+          <p className="hero-pill"><i className="live-dot" /> {c ? `${c.departs_24h} départs dans les 24 h` : "Au départ de Casablanca"} · prédiction en direct</p>
           <h1 className="hero-title">
-            <span>Où voulez-vous</span>
-            <strong>voyager ?</strong>
+            Où voulez-vous <em>voyager</em>&nbsp;?
           </h1>
           <p className="hero-lead">
             Trouvez un vol, connaissez son risque de retard avant de partir et posez vos questions à notre assistant.
@@ -145,8 +144,10 @@ export default function Home() {
             )}
             <button type="submit" className="go" aria-label={mode === "STATUS" ? "Voir le statut du vol" : "Rechercher des vols"}
                     disabled={searching}>
-              {searching ? "…" : <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
-                                      strokeWidth="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>}
+              {searching ? <span className="spinner" aria-hidden="true" /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
+                    stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>}
+              <span className="go-label">{mode === "STATUS" ? "Voir" : "Rechercher"}</span>
             </button>
           </form>
           {flightError && <p className="hero-error">Numéro de vol IATA attendu, par exemple AT700.</p>}
@@ -186,12 +187,20 @@ export default function Home() {
       </div>
 
       <section className="home-section">
-        <div className="stats-band">
-          <div><b>{c?.vols_du_jour ?? "—"}</b><span>vols aujourd'hui</span></div>
-          <div><b>{c?.departs_24h ?? "—"}</b><span>départs dans les 24 h</span></div>
-          <div><b>{destinations.length || 20}</b><span>destinations depuis Casablanca</span></div>
-          <div><b>{c && c.routes_evaluees > 0 ? `${c.retards_prevus}/${c.routes_evaluees}` : "—"}</b><span>retards prévus par le modèle</span></div>
-          <div><b>{model ?? "—"}</b><span>modèle de prédiction en service</span></div>
+        <div className="kpi-row">
+          {[
+            [c?.vols_du_jour, "vols aujourd'hui", "M2 16l20-6-20-6 4 6z"],
+            [c?.departs_24h, "départs dans les 24 h", "M12 7v5l3 3M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18"],
+            [destinations.length || undefined, "destinations depuis CMN", "M12 21s-7-6.5-7-12a7 7 0 1 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5"],
+            [c && c.routes_evaluees > 0 ? `${c.retards_prevus}/${c.routes_evaluees}` : c ? "0" : undefined, "retards prévus par le modèle", "M12 9v4M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0"],
+            [model ?? undefined, "modèle en service", "M4 7h16M4 12h16M4 17h10"],
+          ].map(([v, label, icon], i) => (
+            <div key={label as string} className="kpi stagger-item" style={stagger(i)}>
+              <span className="kpi-icon"><Icon d={icon as string} /></span>
+              <b className="num">{v ?? <Skeleton kind="value" width={56} />}</b>
+              <span>{label as string}</span>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -204,7 +213,7 @@ export default function Home() {
               <span className="service-icon"><Icon d={s.icon} /></span>
               <h3>{s.title}</h3>
               <p>{s.text}</p>
-              <span className="more">Découvrir ›</span>
+              <span className="more">Découvrir <span aria-hidden="true">→</span></span>
             </Link>
           ))}
         </div>
@@ -214,13 +223,13 @@ export default function Home() {
         <p className="eyebrow">Destinations</p>
         <h2 className="section-title">Au départ de Casablanca</h2>
         <div className="region-grid">
-          {REGIONS.map((r) => (
-            <div key={r.name} className="region">
+          {REGIONS.map((r, ri) => (
+            <div key={r.name} className="region stagger-item" style={stagger(ri)}>
               <h3>{r.name}</h3>
               <div className="chips">
                 {r.codes.map((code) => {
                   const name = destinations.find((d) => d.iata === code)?.name ?? code;
-                  return <button key={code} type="button" onClick={() => pick(code)}>{name} <span>{code}</span></button>;
+                  return <button key={code} type="button" onClick={() => pick(code)}><span className="code">{code}</span>{name}</button>;
                 })}
               </div>
             </div>
