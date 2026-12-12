@@ -1,6 +1,8 @@
 """Bronze -> Silver : UTC, qualité, quarantaine, déduplication, flux."""
+import os
 from datetime import date, datetime
 
+import pytest
 from pyspark.sql import functions as F
 
 from src.processing import silver_layer as sl
@@ -58,7 +60,8 @@ def test_midnight_2400(spark):
     assert valid[2]["dep_hour_local"] == 0
 
 
-def test_quality_rules_and_quarantine(spark):
+def test_quality_rules_and_quarantine(spark, monkeypatch):
+    monkeypatch.setenv("SA_GE_MIN_VALID", "0")   # échantillon volontairement très invalide : on teste la quarantaine
     rows = [flight(OP_CARRIER_FL_NUM=10, DEP_DELAY=-30.0),            # en avance : valide
             flight(OP_CARRIER_FL_NUM=11, DEP_DELAY=5000.0),           # aberrant
             flight(OP_CARRIER_FL_NUM=12, CANCELLATION_CODE="Z", CANCELLED=1, DEP_DELAY=None),
@@ -81,7 +84,8 @@ def test_latest_per_key_dedup(spark):
     assert len(out) == 1 and out[0]["dep_delay"] == 2.0
 
 
-def test_weather_out_of_range_quarantined(spark):
+def test_weather_out_of_range_quarantined(spark, monkeypatch):
+    monkeypatch.setenv("SA_GE_MIN_VALID", "0")   # échantillon volontairement très invalide : on teste la quarantaine
     df = spark.createDataFrame(
         [("JFK", datetime(2024, 1, 1, 0), 1.0, 0.0, 0.0, 10.0, 20.0, 180.0, 50.0, 1013.0, 3.0, TS),
          ("JFK", datetime(2024, 1, 1, 1), 1.0, -5.0, 0.0, 10.0, 20.0, 180.0, 150.0, 1013.0, 3.0, TS)],
@@ -140,3 +144,33 @@ def test_bookings_cdc_current_state(spark):
     assert state[2]["is_deleted"] is True
     assert sl.bookings_state(bronze, "vols").first()["numero_vol"] == "AT204"
     assert F is not None
+
+
+# ---------------------------------------------------------------- Great Expectations (entrée de Silver)
+def test_great_expectations_gate_blocks_a_mostly_invalid_batch(spark):
+    import json
+    from pathlib import Path
+
+    from src.processing import ge_checks
+    from src.processing import quality_rules as qr
+
+    rows = [("CMN", f"2026-01-01 0{h}:00", 15.0 if h < 4 else 999.0) for h in range(8)]   # 50 % hors bornes
+    df = spark.createDataFrame(rows, "airport_iata STRING, obs_time_utc STRING, temperature_2m DOUBLE")
+    rules = {"required": ["airport_iata", "obs_time_utc"], "ranges": {"temperature_2m": (-90, 60)}, "allowed": {}}
+    with pytest.raises(ge_checks.QualityGateError):
+        ge_checks.validate_spark(df, rules, "test_meteo", "entree")
+    summary = ge_checks.validate_spark(df.filter("temperature_2m < 60"), rules, "test_meteo", "sortie",
+                                       keys=["airport_iata", "obs_time_utc"])
+    assert summary["success"] and summary["rows"] == 4
+    saved = json.loads((Path(os.environ["SA_DATA_DIR"]) / ge_checks.GE_DIR / "test_meteo/latest_sortie.json")
+                       .read_text(encoding="utf-8"))
+    assert saved["engine"] == "great_expectations" and saved["successful"] == saved["evaluated"]
+    assert qr.WEATHER_HOURLY["ranges"]["temperature_2m"] == (-90, 60)
+
+
+def test_passengers_minimised_in_silver(spark):
+    rows = [(1, "SIM-00042", "Ali", 10), (2, "Dupont", "Marie", 20)]
+    df = spark.createDataFrame(rows, "id INT, nom STRING, prenom STRING, created_at LONG")
+    out = {r["id"]: r.asDict() for r in sl.minimise_passagers(df).collect()}
+    assert set(out[1]) == {"id", "created_at", "sim_ref"}            # plus de nom ni de prénom
+    assert out[1]["sim_ref"] == "SIM-00042" and out[2]["sim_ref"] is None   # un vrai nom n'est jamais gardé

@@ -1,9 +1,11 @@
 """Pipeline quotidien (02:00 UTC) : ingestion -> Bronze -> Silver -> Gold -> validation -> entraînement -> promotion.
 
   stream_bronze -> stream_silver ─┐
-  bronze_batch  -> silver_batch  ─┴─> gold -> register_dataset ─┐
+  bronze_batch  -> silver_batch  ─┴─> gold -> register_dataset ─┐       (Great Expectations à l'entrée de Silver)
+                                          ├─> cube (Spark SQL GROUP BY CUBE) -> serving
                                           └─> export_features -> validate ─┴─> train -> evaluate -> promote -> notify
   stream_silver -> segmentation (K-Means + ALS) ─┐
+  stream_silver -> rgpd_purge (effacements, conservation 90 j, VACUUM) ; cube + segmentation + rgpd_purge -> catalog
   export_features ───────────────────────────────┴─> serving (tables PostgreSQL de l'API) -> notify
   notify_failure (si une tâche échoue)
 
@@ -34,6 +36,9 @@ with DAG(
     bronze_batch = spark_job("bronze_batch", "src/ingestion/historical/bronze_batch.py", ["all"])
     silver_batch = spark_job("silver_batch", "src/processing/silver_layer.py", ["batch"])
     gold = spark_job("gold", "src/processing/gold_layer.py")
+    cube = spark_job("cube", "src/processing/gold_cube.py")
+    catalog = spark_job("catalog", "src/governance/build_catalog.py")
+    rgpd_purge = spark_job("rgpd_purge", "src/governance/rgpd_purge.py")
     register_dataset = python_task("register_dataset", "src.processing.register_dataset")
     export_features = spark_job("export_features", "src/ml/export_features.py")
     validate = python_task("validate", "src.orchestration.tasks validate")
@@ -59,7 +64,10 @@ with DAG(
     [stream_silver, silver_batch] >> gold >> [register_dataset, export_features]
     export_features >> validate
     stream_silver >> segmentation
-    [export_features, segmentation] >> serving >> notify
+    gold >> cube
+    stream_silver >> rgpd_purge          # après la lecture du flux CDC : purge Bronze, conservation, VACUUM
+    [cube, segmentation, rgpd_purge] >> catalog >> notify
+    [export_features, segmentation, cube] >> serving >> notify
     [register_dataset, validate] >> train >> evaluate >> promote >> notify
     [stream_bronze, stream_silver, bronze_batch, silver_batch, gold, register_dataset, export_features, validate,
-     train, evaluate, promote, segmentation, serving] >> notify_failure
+     train, evaluate, promote, segmentation, cube, serving, catalog, rgpd_purge] >> notify_failure

@@ -987,3 +987,28 @@ footer.flight-card-foot { max-width: none; margin: 0; padding: 12px 0 0; }
 .flight-card > .source-tag { align-self: flex-start; margin-top: -4px; }
 .notice.live { border-left-color: var(--status-good); }
 .notice.live .source-tag { margin-right: 6px; }
+
+/* ---------------------------------------------------------------- analyse (cube) et gouvernance */
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--surface-2); }
+button.danger { background: var(--status-critical); border-color: var(--status-critical); color: #fff; }
+button.danger:disabled { opacity: 0.5; cursor: not-allowed; }
+.meta-grid { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 4px 0; font-size: 0.85rem; }
+.meta-grid dt { color: var(--text-secondary); font-weight: 600; }
+.meta-grid dd { margin: 0; overflow-wrap: anywhere; }
+.lineage { display: grid; grid-template-columns: repeat(5, minmax(140px, 1fr)); gap: 12px; overflow-x: auto; }
+.lineage-col { display: flex; flex-direction: column; gap: 6px; }
+.lineage-head { font-weight: 700; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-secondary); padding-bottom: 4px; border-bottom: 2px solid var(--border); }
+.lineage-node { text-align: left; font-family: var(--font-mono, monospace); font-size: 0.78rem; padding: 6px 8px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary);
+  transition: background 0.15s, border-color 0.15s; }
+.lineage-node:hover { border-color: var(--accent); }
+.lineage-node.focus { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lineage-node.up, .lineage-key.up { background: var(--info-bg, #e6f0fb); border-color: var(--accent); }
+.lineage-node.down, .lineage-key.down { background: var(--good-bg); border-color: var(--status-good); }
+.lineage-key { padding: 1px 6px; border-radius: 6px; border: 1px solid; }
+.brand { white-space: nowrap; flex-shrink: 0; }
+.topbar nav { gap: 2px; }
+.topbar nav a { padding-left: 8px; padding-right: 8px; }
+.meta-grid dd { white-space: normal; max-width: 900px; }

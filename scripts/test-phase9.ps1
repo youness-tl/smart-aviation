@@ -151,6 +151,23 @@ Test-Step "Réentraînement sans jeton refusé" {
     catch { [int]$_.Exception.Response.StatusCode -eq 401 } }
 Test-Step "Suivi d'un run inexistant : 404" {
     (Get-Status "/api/admin/retrain/run_inexistant" @{ "X-Admin-Token" = $token }) -eq 404 }
+$cube = Get-Json "/api/analytics/cube?dims=compagnie,meteo_depart&limit=5"
+Test-Step "Cube Spark SQL : tranche compagnie x météo (taux entre 0 et 1)" {
+    $r = @($cube.rows); $r.Count -gt 0 -and $r[0].compagnie -and $r[0].meteo_depart -and $r[0].taux_retard -le 1 }
+Test-Step "Cube : dimension inconnue refusée (422)" { (Get-Status "/api/analytics/cube?dims=pays") -eq 422 }
+$quality = Get-Json "/api/quality"
+Test-Step "Great Expectations : validations de Silver publiées et conformes en sortie" {
+    @($quality.validations).Count -ge 2 -and $quality.all_passed }
+$catalog = Get-Json "/api/catalog"
+Test-Step "Catalogue : Bronze, Silver, Gold catalogués avec lignage et métadonnées techniques" {
+    $layers = @($catalog.datasets | ForEach-Object { $_.layer } | Sort-Object -Unique)
+    ("bronze" -in $layers) -and ("silver" -in $layers) -and ("gold" -in $layers) -and @($catalog.lineage).Count -gt 10 -and
+    $catalog.technical_scan_at }
+Test-Step "RGPD : export et effacement réservés au titulaire du compte (401)" {
+    (Get-Status "/api/me/data-export") -eq 401 }
+Test-Step "RGPD : registre réservé à l'administrateur (401 sans jeton)" { (Get-Status "/api/admin/rgpd") -eq 401 }
+Test-Step "Pages Analyse et Gouvernance servies" {
+    (Invoke-WebRequest -UseBasicParsing "$web/analyse").StatusCode -eq 200 -and (Invoke-WebRequest -UseBasicParsing "$web/gouvernance").StatusCode -eq 200 }
 $live = Get-Json "/api/live/status"
 Test-Step "Vols réels : source annoncée (AirLabs ou simulation) et quota suivi" {
     $live.source -in @("airlabs", "simulation") -and $live.quota.limit -gt 0 -and ($live.quota.used -le $live.quota.limit) }

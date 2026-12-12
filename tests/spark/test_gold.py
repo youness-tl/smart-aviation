@@ -73,3 +73,27 @@ def test_negative_delay_gives_zero_minutes(spark):
     out = gl.build_features(spark.createDataFrame([flight(3, 7, -8.0)], FLIGHT_SCHEMA),
                             spark.createDataFrame([], WEATHER_SCHEMA)).first()
     assert out["delay_minutes"] == 0.0 and out["is_delayed"] == 0
+
+
+# ---------------------------------------------------------------- cube analytique (Spark SQL, GROUP BY CUBE)
+def test_cube_has_32_levels_and_consistent_totals(spark):
+    from src.processing import gold_cube as gc
+
+    rows = [(date(2024, 1, 1), "AA", 1, "JFK", 8, 0, 0, 30.0, 10.0), (date(2024, 1, 1), "AA", 2, "JFK", 20, 0, 0, 5.0, 0.0),
+            (date(2024, 1, 2), "DL", 3, "ATL", 3, 1, 0, None, None), (date(2024, 1, 2), "DL", 4, "ATL", 14, 0, 0, -4.0, 0.0)]
+    spark.createDataFrame(rows, "flight_date DATE, airline_iata STRING, flight_number INT, dep_iata STRING, "
+                                "dep_hour_local INT, cancelled INT, diverted INT, dep_delay DOUBLE, weather_delay DOUBLE") \
+        .createOrReplaceTempView("silver_flights")
+    spark.createDataFrame([(date(2024, 1, 1), "AA", 1, "JFK", "pluie")],
+                          "flight_date DATE, airline_iata STRING, flight_number INT, dep_iata STRING, "
+                          "dep_weather_group STRING").createOrReplaceTempView("gold_weather")
+    cube = gc.build_cube(spark).cache()
+    assert cube.select("niveau").distinct().count() == 32
+    total = cube.filter("niveau = 31").first()
+    assert (total["vols"], total["annules"], total["vols_retardes"]) == (4, 1, 1)
+    assert total["dimensions"] == "" and abs(total["taux_retard"] - 1 / 3) < 1e-3
+    assert total["part_retard_meteo"] == 1.0                     # le seul retard a une part météo
+    by_airline = {r["compagnie"]: r["vols"] for r in cube.filter("dimensions = 'compagnie'").collect()}
+    assert by_airline == {"AA": 2, "DL": 2}
+    meteo = {r["meteo_depart"] for r in cube.filter("dimensions = 'meteo_depart'").collect()}
+    assert meteo == {"pluie", "inconnu"}

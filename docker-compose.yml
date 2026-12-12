@@ -225,7 +225,8 @@ services:
     networks: [net-spark]
 
   jupyter:
-    image: jupyter/pyspark-notebook:latest
+    build: ./docker/jupyter          # pyspark-notebook + Great Expectations
+    image: smart-aviation/jupyter:1.0
     container_name: sa-jupyter
     env_file: .env
     environment:
@@ -339,6 +340,8 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./data/raw/airlabs:/app/data/raw/airlabs   # compteur de quota AirLabs partagé avec le producteur
+      - ./data/quality:/app/data/quality:ro         # résultats Great Expectations (GET /quality)
+      - ./data/governance:/app/data/governance:ro   # catalogue technique (GET /catalog)
     depends_on:
       postgres:
         condition: service_healthy

@@ -7,6 +7,7 @@
 2. Segmentation et recommandations (sorties Parquet de src/ml/passenger_segmentation.py) :
    passenger_segments, passenger_recommendations
 3. Métriques de segmentation dans MLflow (expérience smart-aviation-segmentation, tag synthetic_data)
+4. Cube analytique Gold (sortie Parquet de src/processing/gold_cube.py) : gold_cube_retards (Superset, API)
 
 Chaque table est remplacée dans une transaction (TRUNCATE + INSERT) : l'API ne voit jamais d'état partiel.
 Lancement : python -m src.serving.build_serving   (tâche Airflow serving du DAG quotidien)
@@ -38,7 +39,16 @@ CREATE TABLE IF NOT EXISTS passenger_segments (passager_id INT PRIMARY KEY, segm
     profile JSONB, updated_at TIMESTAMP DEFAULT NOW());
 CREATE TABLE IF NOT EXISTS passenger_recommendations (passager_id INT, rank INT, destination VARCHAR(5),
     score DOUBLE PRECISION, PRIMARY KEY (passager_id, rank));
+CREATE TABLE IF NOT EXISTS gold_cube_retards (compagnie VARCHAR(5), aeroport_depart VARCHAR(5), jour_semaine VARCHAR(20),
+    periode VARCHAR(30), meteo_depart VARCHAR(20), niveau INT NOT NULL, dimensions VARCHAR(80) NOT NULL, vols INT,
+    annules INT, taux_annulation DOUBLE PRECISION, vols_retardes INT, taux_retard DOUBLE PRECISION,
+    retard_moyen_min DOUBLE PRECISION, retard_p90_min DOUBLE PRECISION, part_retard_meteo DOUBLE PRECISION);
+CREATE INDEX IF NOT EXISTS gold_cube_retards_niveau ON gold_cube_retards (niveau);
+COMMENT ON TABLE gold_cube_retards IS 'Cube Gold (Spark SQL GROUP BY CUBE) : retards et annulations sur 5 dimensions';
 """
+CUBE_COLUMNS = ["compagnie", "aeroport_depart", "jour_semaine", "periode", "meteo_depart", "niveau", "dimensions",
+                "vols", "annules", "taux_annulation", "vols_retardes", "taux_retard", "retard_moyen_min",
+                "retard_p90_min", "part_retard_meteo"]
 
 
 def latest(df: pd.DataFrame, keys: list[str], column: str) -> pd.DataFrame:
@@ -95,6 +105,15 @@ def segment_tables() -> dict[str, tuple[list[str], list[tuple]]]:
     }
 
 
+def cube_table() -> dict[str, tuple[list[str], list[tuple]]]:
+    if not (SERVING / "cube_retards").exists():
+        log.warning("no_cube", hint="lancer src/processing/gold_cube.py")
+        return {}
+    cube = pd.read_parquet(SERVING / "cube_retards", columns=CUBE_COLUMNS)
+    cube = cube.astype(object).where(cube.notna(), None)
+    return {"gold_cube_retards": (CUBE_COLUMNS, [tuple(r) for r in cube.itertuples(index=False)])}
+
+
 def replace_tables(tables: dict) -> dict[str, int]:
     from psycopg2.extras import execute_values
 
@@ -131,6 +150,7 @@ def main() -> int:
 
     tables = stats_tables(load_features())
     tables.update(segment_tables())
+    tables.update(cube_table())
     counts = replace_tables(tables)
     log_segmentation()
     log.info("serving_loaded", **counts)

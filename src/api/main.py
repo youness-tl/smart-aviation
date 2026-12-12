@@ -20,7 +20,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
-from src.api import auth, db, explain, features, live_flights, model_loader, notifier, rag_service, web
+from src.api import (analytics, auth, db, explain, features, live_flights, model_loader, notifier, privacy,
+                     rag_service, web)
 from src.api.config import settings
 from src.api.schemas import (FEATURES_SCHEMA, AnomalyRequest, AnomalyResponse, ChatRequest, ChatResponse,
                              DelayRequest, DelayResponse, PassengerProfile)
@@ -54,6 +55,7 @@ async def lifespan(app: FastAPI):
         notifier.ensure_schema()
         auth.ensure_schema()
         live_flights.ensure_schema()
+        privacy.ensure_schema()
     except Exception as e:  # noqa: BLE001 - l'API démarre même si PostgreSQL est momentanément indisponible
         log.warning("db_init_failed", detail=str(e)[:200])
     if settings.index_on_startup:   # base de connaissances de l'image -> pgvector (idempotent, en arrière-plan)
@@ -70,6 +72,8 @@ app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), al
                    allow_headers=["*"])
 app.include_router(web.router)
 app.include_router(auth.router)
+app.include_router(analytics.router)
+app.include_router(privacy.router)
 
 
 @app.middleware("http")
@@ -214,6 +218,12 @@ def admin_live_sync():
         raise HTTPException(503, f"relevé impossible : {str(e)[:200]}") from e
     web.board.refresh(predict_route)
     return {**result, "status": live_flights.status()}
+
+
+@app.get("/admin/rgpd", dependencies=[Depends(web.require_admin)])
+def admin_rgpd():
+    """Registre des demandes RGPD (accès, effacement) et état de la purge Bronze."""
+    return {"demandes": privacy.register_rows()}
 
 
 # ---------------------------------------------------------------- recherche de vols (page d'accueil)

@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { get, post, put } from "../lib/api";
+import { API_URL, get, post, put } from "../lib/api";
 import { type Preferences, useAuth } from "../lib/auth";
 import { stagger } from "../components/ui/motion";
 
@@ -151,6 +151,71 @@ function PasswordForm() {
   );
 }
 
+/** RGPD : export des données (accès, portabilité) et suppression du compte (effacement). */
+function PrivacyCard() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const [askDelete, setAskDelete] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const download = async () => {
+    setError(null);
+    const r = await fetch(`${API_URL}/me/data-export`, { credentials: "include" });
+    if (!r.ok) { setError("export impossible, réessayez"); return; }
+    const url = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: "smart-aviation-mes-donnees.json" });
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const remove = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await post("/me/delete", { password, confirmation });
+      await logout().catch(() => undefined);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        Vos droits (RGPD) : télécharger toutes vos données, ou supprimer votre compte. La suppression efface votre
+        identité, vos conversations avec l'assistant et vos alertes ; vos réservations passées restent, sans votre
+        nom, pour la comptabilité.
+      </p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="secondary" onClick={download}>Télécharger mes données</button>
+        {!askDelete && <button type="button" className="danger" onClick={() => setAskDelete(true)}>Supprimer mon compte</button>}
+      </div>
+      {askDelete && (
+        <form onSubmit={remove} className="auth-form" style={{ marginTop: 12 }}>
+          <label>Mot de passe
+            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </label>
+          <label>Tapez SUPPRIMER pour confirmer
+            <input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} required />
+          </label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="submit" className="danger" disabled={busy || confirmation.trim().toUpperCase() !== "SUPPRIMER"}>
+              {busy ? "Suppression…" : "Supprimer définitivement"}
+            </button>
+            <button type="button" className="secondary" onClick={() => setAskDelete(false)}>Annuler</button>
+          </div>
+        </form>
+      )}
+      {error && <p className="small" role="alert" style={{ color: "var(--status-critical)" }}>{error}</p>}
+    </>
+  );
+}
+
 export default function Account() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -180,6 +245,10 @@ export default function Account() {
           <PasswordForm />
         </section>
       </div>
+      <section className="card stagger-item" style={{ marginTop: 16, ...stagger(3) }}>
+        <div className="card-head"><h2>Mes données personnelles</h2></div>
+        <PrivacyCard />
+      </section>
     </>
   );
 }

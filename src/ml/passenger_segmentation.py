@@ -152,7 +152,10 @@ def adjusted_rand(seg: DataFrame, passagers: DataFrame) -> float | None:
     from sklearn.metrics import adjusted_rand_score
 
     truth = pd.read_csv(truth_path)
-    pred = seg.join(passagers.select(F.col("id").alias("passager_id"), "nom"), "passager_id").select("nom", "cluster")
+    # Silver ne garde pas les noms (RGPD) : seulement sim_ref, le nom de code des passagers simulés
+    ref = F.col("sim_ref") if "sim_ref" in passagers.columns else F.col("nom")
+    pred = seg.join(passagers.select(F.col("id").alias("passager_id"), ref.alias("nom")), "passager_id") \
+        .select("nom", "cluster")
     merged = truth.merge(pred.toPandas(), on="nom")
     return float(adjusted_rand_score(merged["profile"], merged["cluster"])) if len(merged) else None
 

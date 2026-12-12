@@ -1,5 +1,9 @@
 """Bronze -> Silver : typage, conversion UTC, contrôles qualité, quarantaine, déduplication (MERGE INTO).
 
+Qualité : Great Expectations (ge_checks.py) valide chaque table à l'entrée de Silver (porte : au moins 95 % de
+lignes conformes par attente, sinon le job échoue) puis les lignes retenues (100 % conformes, clé unique) ;
+les lignes non conformes partent en quarantaine (silver/quarantine_<table>).
+
 Deux chemins (architecture Lambda) :
 - batch (historique) : flights_bts, weather_hourly — relu entièrement depuis Bronze, MERGE idempotent ;
 - streaming (temps réel) : flights_live, weather_live, sensor_readings, bookings — lecture en flux des tables
@@ -13,6 +17,7 @@ import sys
 from pyspark.sql import Column, DataFrame, Window
 from pyspark.sql import functions as F
 
+from src.processing import ge_checks
 from src.processing import quality_rules as qr
 from src.processing.spark_common import BRONZE, SILVER, merge_upsert, spark_session
 
@@ -25,7 +30,9 @@ WEATHER_KEY = ["airport_iata", "obs_time_utc"]
 WEATHER_VARS = ["temperature_2m", "precipitation", "snowfall", "wind_speed_10m", "wind_gusts_10m",
                 "wind_direction_10m", "cloud_cover", "pressure_msl", "weather_code"]
 BOOKING_TABLES = {
-    "passagers": "id INT, nom STRING, prenom STRING, created_at LONG",
+    # RGPD (minimisation) : ni nom, ni prénom, ni e-mail, ni téléphone dans Silver ; seul le nom de code des passagers
+    # SIMULÉS (« SIM-00042 », pas une donnée personnelle) est gardé en sim_ref pour évaluer la segmentation
+    "passagers": "id INT, nom STRING, created_at LONG",
     "vols": "id INT, numero_vol STRING, compagnie STRING, aeroport_dep STRING, aeroport_arr STRING, "
             "heure_dep LONG, heure_arr LONG, statut STRING, retard_minutes INT, updated_at LONG",
     "reservations": "id INT, passager_id INT, vol_id INT, classe STRING, siege STRING, statut STRING, "
@@ -44,7 +51,10 @@ def violations(rules: dict) -> Column:
     return F.filter(F.array(*checks), lambda x: x.isNotNull())
 
 
-def split_valid(df: DataFrame, rules: dict, extra_checks: list[Column] | None = None) -> tuple[DataFrame, DataFrame]:
+def split_valid(df: DataFrame, rules: dict, extra_checks: list[Column] | None = None,
+                table: str | None = None, enforce: bool = True) -> tuple[DataFrame, DataFrame]:
+    if table:   # Great Expectations à l'entrée de Silver (avant le tri valide / quarantaine)
+        ge_checks.validate_spark(df, rules, table, "entree", enforce=enforce)
     reasons = violations(rules)
     if extra_checks:
         reasons = F.concat(reasons, F.filter(F.array(*extra_checks), lambda x: x.isNotNull()))
@@ -118,14 +128,14 @@ def bts_to_silver(bronze: DataFrame, airports: DataFrame) -> tuple[DataFrame, Da
           .withColumn("month", F.month("flight_date")))
     tz_checks = [F.when(F.col("dep_tz").isNull() | (F.col("dep_tz") == ""), F.lit("dep_timezone_unknown")),
                  F.when(F.col("arr_tz").isNull() | (F.col("arr_tz") == ""), F.lit("arr_timezone_unknown"))]
-    return split_valid(df, qr.BTS_FLIGHTS, tz_checks)
+    return split_valid(df, qr.BTS_FLIGHTS, tz_checks, table="flights_bts")
 
 
 def weather_to_silver(bronze: DataFrame) -> tuple[DataFrame, DataFrame]:
     df = bronze.select("airport_iata", F.col("time").alias("obs_time_utc"),
                        *[F.col(v).cast("double").alias(v) for v in WEATHER_VARS], "ingestion_ts")
     df = df.withColumn("year", F.year("obs_time_utc")).withColumn("month", F.month("obs_time_utc"))
-    return split_valid(df, qr.WEATHER_HOURLY)
+    return split_valid(df, qr.WEATHER_HOURLY, table="weather_hourly")
 
 
 def run_batch(spark, tables: list[str]) -> None:
@@ -134,6 +144,7 @@ def run_batch(spark, tables: list[str]) -> None:
         airports = spark.read.format("delta").load(f"{BRONZE}/ref_airports")
         valid, quarantine = bts_to_silver(bronze, airports)
         valid = latest_per_key(valid, BTS_KEY, "ingestion_ts").cache()
+        ge_checks.validate_spark(valid, qr.BTS_FLIGHTS, "flights_bts", "sortie", keys=BTS_KEY)
         merge_upsert(valid, f"{SILVER}/flights_bts", BTS_KEY, ["year", "month"])
         write_quarantine(quarantine, "flights_bts")
         print(f"SILVER flights_bts valid={valid.count()} quarantine={quarantine.count()}")
@@ -141,6 +152,7 @@ def run_batch(spark, tables: list[str]) -> None:
     if "weather_hourly" in tables:
         valid, quarantine = weather_to_silver(spark.read.format("delta").load(f"{BRONZE}/weather_hourly"))
         valid = latest_per_key(valid, WEATHER_KEY, "ingestion_ts").cache()
+        ge_checks.validate_spark(valid, qr.WEATHER_HOURLY, "weather_hourly", "sortie", keys=WEATHER_KEY)
         merge_upsert(valid, f"{SILVER}/weather_hourly", WEATHER_KEY, ["year", "month"])
         write_quarantine(quarantine, "weather_hourly")
         print(f"SILVER weather_hourly valid={valid.count()} quarantine={quarantine.count()}")
@@ -155,7 +167,7 @@ def flights_live(batch: DataFrame) -> tuple[DataFrame, DataFrame]:
         F.to_timestamp("arr_time", "yyyy-MM-dd HH:mm").alias("sched_arr_utc"),
         "dep_delayed", "arr_delayed", "status",
         F.to_timestamp("ingested_at").alias("ingested_at"))
-    valid, quarantine = split_valid(df, qr.AIRLABS_FLIGHTS)
+    valid, quarantine = split_valid(df, qr.AIRLABS_FLIGHTS, table="flights_live", enforce=False)
     return latest_per_key(valid, ["flight_iata", "sched_dep_utc"], "ingested_at"), quarantine
 
 
@@ -163,7 +175,7 @@ def weather_live(batch: DataFrame) -> tuple[DataFrame, DataFrame]:
     df = batch.select("airport_iata", F.to_timestamp("time").alias("obs_time_utc"),
                       *[F.col(v).cast("double").alias(v) for v in WEATHER_VARS],
                       F.col("kafka_ts").alias("ingestion_ts"))
-    valid, quarantine = split_valid(df, qr.WEATHER_HOURLY)
+    valid, quarantine = split_valid(df, qr.WEATHER_HOURLY, table="weather_live", enforce=False)
     return latest_per_key(valid, WEATHER_KEY, "ingestion_ts"), quarantine
 
 
@@ -171,7 +183,7 @@ def sensor_readings(batch: DataFrame) -> tuple[DataFrame, DataFrame]:
     df = batch.select("event_id", "aircraft_id", "sensor_type", "value", "unit", "threshold_min", "threshold_max",
                       "is_anomaly", F.to_timestamp("timestamp").alias("reading_ts"))
     df = df.withColumn("reading_date", F.to_date("reading_ts"))
-    valid, quarantine = split_valid(df, qr.SENSOR_READINGS)
+    valid, quarantine = split_valid(df, qr.SENSOR_READINGS, table="sensor_readings", enforce=False)
     return valid.dropDuplicates(["event_id"]), quarantine
 
 
@@ -182,7 +194,14 @@ def bookings_state(batch: DataFrame, table: str) -> DataFrame:
     meta = ["cdc_op", "cdc_ts_ms", "is_deleted"]
     df = (rows.select(parsed.alias("r"), "cdc_op", "cdc_ts_ms", (F.col("cdc_deleted") == "true").alias("is_deleted"))
           .select("r.*", *meta))
+    if table == "passagers":
+        df = minimise_passagers(df)
     return latest_per_key(df, ["id"], "cdc_ts_ms")
+
+
+def minimise_passagers(df: DataFrame) -> DataFrame:
+    """RGPD : remplace le nom par sim_ref (nom de code des seuls passagers simulés) ; aucune identité réelle."""
+    return df.withColumn("sim_ref", F.when(F.col("nom").startswith("SIM-"), F.col("nom"))).drop("nom", "prenom")
 
 
 STREAMS = {
@@ -213,7 +232,8 @@ def run_stream(spark, once: bool) -> None:
 
 
 def start(spark, bronze_table: str, name: str, fn, once: bool):
-    reader = spark.readStream.format("delta").load(f"{BRONZE}/{bronze_table}")
+    # skipChangeCommits : les suppressions RGPD et de conservation dans Bronze (rgpd_purge.py) n'arrêtent pas le flux
+    reader = spark.readStream.format("delta").option("skipChangeCommits", "true").load(f"{BRONZE}/{bronze_table}")
     writer = (reader.writeStream.foreachBatch(fn).queryName(name)
               .option("checkpointLocation", f"{SILVER}/_checkpoints/{name}"))
     writer = writer.trigger(availableNow=True) if once else writer.trigger(processingTime="1 minute")

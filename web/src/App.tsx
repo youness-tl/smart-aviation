@@ -7,9 +7,11 @@ import { RequireAuth, useAuth } from "./lib/auth";
 import { normalizeFlight } from "./lib/format";
 import Account from "./pages/Account";
 import AdminMonitoring from "./pages/AdminMonitoring";
+import Analyse from "./pages/Analyse";
 import Chatbot from "./pages/Chatbot";
 import Dashboard from "./pages/Dashboard";
 import Flight from "./pages/Flight";
+import Governance from "./pages/Governance";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 
@@ -68,7 +70,9 @@ export default function App() {
         <nav aria-label="Navigation principale">
           <NavLink to="/" end>Accueil</NavLink>
           <NavLink to="/dashboard">Tableau de bord</NavLink>
+          <NavLink to="/analyse">Analyse</NavLink>
           <NavLink to="/chatbot">Assistant</NavLink>
+          <NavLink to="/gouvernance">Gouvernance</NavLink>
           <NavLink to="/admin/monitoring">Supervision</NavLink>
         </nav>
         <FlightSearch />
@@ -80,6 +84,8 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/flight/:id" element={<Flight />} />
+          <Route path="/analyse" element={<Analyse />} />
+          <Route path="/gouvernance" element={<Governance />} />
           <Route path="/chatbot" element={<RequireAuth><Chatbot /></RequireAuth>} />
           <Route path="/connexion" element={<Login mode="login" />} />
           <Route path="/inscription" element={<Login mode="register" />} />

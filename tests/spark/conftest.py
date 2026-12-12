@@ -4,8 +4,12 @@ Ces tests tournent dans le conteneur sa-jupyter (PySpark local est instable sous
   powershell -ExecutionPolicy Bypass -File scripts/spark-tests.ps1
 """
 import os
+import tempfile
 
 import pytest
+
+# Résultats Great Expectations des tests dans un dossier temporaire (pas dans data/quality)
+os.environ.setdefault("SA_DATA_DIR", tempfile.mkdtemp(prefix="sa-tests-"))
 
 if os.name == "nt":
     pytest.skip("tests Spark : à lancer dans le conteneur sa-jupyter", allow_module_level=True)
