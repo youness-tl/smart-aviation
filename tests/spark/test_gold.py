@@ -97,3 +97,33 @@ def test_cube_has_32_levels_and_consistent_totals(spark):
     assert by_airline == {"AA": 2, "DL": 2}
     meteo = {r["meteo_depart"] for r in cube.filter("dimensions = 'meteo_depart'").collect()}
     assert meteo == {"pluie", "inconnu"}
+
+
+# ---------------------------------------------------------------- réconciliation Lambda (batch + speed) dans Gold
+def test_weather_reconciliation_prefers_the_latest_ingestion(spark):
+    from src.processing import gold_reconciliation as gr
+
+    schema = ("airport_iata STRING, obs_time_utc TIMESTAMP, " + ", ".join(f"{v} DOUBLE" for v in gr.WEATHER_VARS)
+              + ", ingestion_ts TIMESTAMP")
+    h1, h2 = datetime(2026, 12, 1, 10), datetime(2026, 12, 1, 11)
+    vals = [None] * (len(gr.WEATHER_VARS) - 1)
+    batch = spark.createDataFrame([("CMN", h1, 15.0, *vals, datetime(2026, 12, 1, 2)),
+                                   ("CMN", h2, 16.0, *vals, datetime(2026, 12, 1, 2))], schema)
+    speed = spark.createDataFrame([("CMN", h2, 18.0, *vals, datetime(2026, 12, 1, 11, 5)),
+                                   ("CDG", h2, 9.0, *vals, datetime(2026, 12, 1, 11, 5))], schema)
+    out = {(r["airport_iata"], r["obs_time_utc"]): r for r in gr.reconcile_weather(batch, speed).collect()}
+    assert len(out) == 3                                                  # pas de doublon par (aéroport, heure)
+    assert out[("CMN", h1)]["couche_source"] == "batch"
+    assert out[("CMN", h2)]["couche_source"] == "speed" and out[("CMN", h2)]["temperature_2m"] == 18.0
+
+
+def test_airline_reconciliation_keeps_both_paths(spark):
+    from src.processing import gold_reconciliation as gr
+
+    bts = spark.createDataFrame([("AA", 0, 30.0, date(2024, 1, 1)), ("AA", 0, 0.0, date(2024, 1, 2))],
+                                "airline_iata STRING, cancelled INT, dep_delay DOUBLE, flight_date DATE")
+    live = spark.createDataFrame([("AT", 40, datetime(2026, 12, 1, 12)), ("AA", 0, datetime(2026, 12, 1, 12))],
+                                 "airline_iata STRING, dep_delayed INT, ingested_at TIMESTAMP")
+    rows = {r["airline_iata"]: r for r in gr.reconcile_airlines(bts, live).collect()}
+    assert rows["AA"]["chemins"] == "batch+speed" and rows["AA"]["taux_retard_historique"] == 0.5
+    assert rows["AT"]["chemins"] == "speed" and rows["AT"]["part_retard_annonce"] == 1.0

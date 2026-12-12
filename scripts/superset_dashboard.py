@@ -112,7 +112,7 @@ def charts(cube: int, resa: int, pred: int) -> list[tuple[str, int, str, dict, i
           "show_legend": True, "x_axis_sort_asc": True}, 6, 50),
         (f"{PREFIX}Aéroports les plus en retard (≥ 1 000 vols)", cube, "table",
          {"query_mode": "raw", "all_columns": ["aeroport_depart", "vols", "taux_retard", "retard_moyen_min",
-                                                "retard_p90_min", "taux_annulation"],
+                                               "retard_p90_min", "taux_annulation"],
           "adhoc_filters": [*level("aeroport_depart"), where("vols >= 1000")],
           "order_by_cols": [json.dumps(["taux_retard", False])], "row_limit": 15,
           "column_config": {"taux_retard": {"d3NumberFormat": ".1%"}, "taux_annulation": {"d3NumberFormat": ".1%"}}},

@@ -115,6 +115,12 @@ DATASETS = [
     ds("gold.cube_retards", "gold", "s3a://gold/cube_retards", "Cube analytique Spark SQL (GROUP BY CUBE) : "
        "retards et annulations sur 5 dimensions, 32 niveaux d'agrégation.", "ml",
        upstream=["silver.flights_bts", "gold.features_ml"], produced_by="cube", tags=["analytics", "cube"]),
+    ds("gold.meteo_consolidee", "gold", "s3a://gold/meteo_consolidee", "Réconciliation Lambda de la météo : "
+       "archives (batch) + flux Kafka (speed), une ligne par aéroport et heure, la plus récente gagne.", "ingestion",
+       upstream=["silver.weather_hourly", "silver.weather_live"], produced_by="reconcile", tags=["lambda"]),
+    ds("gold.compagnies_lambda", "gold", "s3a://gold/compagnies_lambda", "Réconciliation Lambda par compagnie : "
+       "taux de retard historique (batch) et retards annoncés en temps réel (speed).", "ml",
+       upstream=["silver.flights_bts", "silver.flights_live"], produced_by="reconcile", tags=["lambda"]),
     ds("gold.passenger_segments", "gold", "s3a://gold/passenger_segments", "Segments de passagers (K-Means) et "
        "recommandations de destinations (ALS).", "ml", sensitivity="pseudonymisee",
        rgpd="profilage limité aux recommandations ; supprimé à l'effacement du compte (PostgreSQL)",

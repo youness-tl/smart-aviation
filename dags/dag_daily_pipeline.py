@@ -3,6 +3,7 @@
   stream_bronze -> stream_silver ─┐
   bronze_batch  -> silver_batch  ─┴─> gold -> register_dataset ─┐       (Great Expectations à l'entrée de Silver)
                                           ├─> cube (Spark SQL GROUP BY CUBE) -> serving
+                                          ├─> reconcile (Lambda : météo et compagnies batch + speed dans Gold)
                                           └─> export_features -> validate ─┴─> train -> evaluate -> promote -> notify
   stream_silver -> segmentation (K-Means + ALS) ─┐
   stream_silver -> rgpd_purge (effacements, conservation 90 j, VACUUM) ; cube + segmentation + rgpd_purge -> catalog
@@ -37,6 +38,7 @@ with DAG(
     silver_batch = spark_job("silver_batch", "src/processing/silver_layer.py", ["batch"])
     gold = spark_job("gold", "src/processing/gold_layer.py")
     cube = spark_job("cube", "src/processing/gold_cube.py")
+    reconcile = spark_job("reconcile", "src/processing/gold_reconciliation.py")
     catalog = spark_job("catalog", "src/governance/build_catalog.py")
     rgpd_purge = spark_job("rgpd_purge", "src/governance/rgpd_purge.py")
     register_dataset = python_task("register_dataset", "src.processing.register_dataset")
@@ -65,9 +67,10 @@ with DAG(
     export_features >> validate
     stream_silver >> segmentation
     gold >> cube
+    gold >> reconcile                    # Lambda : vues batch + speed réconciliées dans Gold
     stream_silver >> rgpd_purge          # après la lecture du flux CDC : purge Bronze, conservation, VACUUM
-    [cube, segmentation, rgpd_purge] >> catalog >> notify
+    [cube, reconcile, segmentation, rgpd_purge] >> catalog >> notify
     [export_features, segmentation, cube] >> serving >> notify
     [register_dataset, validate] >> train >> evaluate >> promote >> notify
     [stream_bronze, stream_silver, bronze_batch, silver_batch, gold, register_dataset, export_features, validate,
-     train, evaluate, promote, segmentation, cube, serving, catalog, rgpd_purge] >> notify_failure
+     train, evaluate, promote, segmentation, cube, reconcile, serving, catalog, rgpd_purge] >> notify_failure
