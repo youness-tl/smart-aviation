@@ -95,6 +95,19 @@ try {
     Write-Ok ("Notifications : {0} clients avec un vol dans les {1} h, {2} nouvelles notifications" -f $n.reservations, $n.horizon_h, $n.created)
 } catch { Write-Bad "Notifications : $($_.Exception.Message)" }
 
+Write-Host "   ...  gouvernance : qualité, cube, catalogue et dashboard Superset" -ForegroundColor Gray
+try {
+    $q = Invoke-RestMethod -Uri "http://localhost:8000/quality" -TimeoutSec 30
+    $nv = @($q.validations).Count
+    if ($nv -gt 0) { Write-Ok ("Great Expectations : {0} validations de Silver, sortie conforme : {1}" -f $nv, $q.all_passed) }
+    else { Write-Bad "Great Expectations : aucune validation (lancer le DAG dag_daily_pipeline dans Airflow)" }
+    $cube = Invoke-RestMethod -Uri "http://localhost:8000/analytics/cube?dims=&min_vols=0&limit=1" -TimeoutSec 30
+    Write-Ok ("Cube Spark SQL : {0:N0} vols, taux de retard {1:P1}" -f $cube.rows[0].vols, $cube.rows[0].taux_retard)
+} catch { Write-Bad "Cube indisponible : lancer le DAG (tâches cube puis serving)" }
+if ((Wait-Url "Superset" "http://localhost:8088/health" 300)) {
+    docker exec sa-superset python /app/superset_dashboard.py 2>$null | Select-Object -Last 1 | ForEach-Object { Write-Ok "Superset : $_" }
+}
+
 Write-Step "6. Récapitulatif"
 docker compose ps --format "table {{.Name}}\t{{.State}}\t{{.Status}}" 2>$null | Select-String -NotMatch "init"
 Write-Host ""
@@ -106,7 +119,9 @@ Write-Host "  MLflow ............ http://localhost:5000"
 Write-Host "  Prometheus ........ http://localhost:9090"
 Write-Host "  Kafka UI .......... http://localhost:8080"
 Write-Host "  Console MinIO ..... http://localhost:9001"
-Write-Host "  Superset .......... http://localhost:8088"
+Write-Host "  Superset .......... http://localhost:8088/superset/dashboard/smart-aviation/"
+Write-Host "  Analyse (cube) .... http://localhost:8085/analyse"
+Write-Host "  Gouvernance ....... http://localhost:8085/gouvernance"
 Write-Host "  (identifiants et jeton de la page Supervision : fichier .env)" -ForegroundColor Gray
 
 if (-not $NoBrowser) {

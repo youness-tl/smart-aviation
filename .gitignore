@@ -63,3 +63,5 @@ logs/
 # Fichiers techniques de Spark (sommes de contrôle, marqueurs de fin)
 data/**/*.crc
 data/**/_SUCCESS
+data/quality/
+data/governance/

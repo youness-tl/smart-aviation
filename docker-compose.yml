@@ -432,6 +432,7 @@ services:
     ports: ["8088:8088"]
     volumes:
       - ./scripts/superset_config.py:/app/superset_config.py:ro
+      - ./scripts/superset_dashboard.py:/app/superset_dashboard.py:ro   # dashboard métier (créé par demo.ps1)
     command: >
       bash -c "superset db upgrade &&
       (superset fab create-admin --username ${SUPERSET_ADMIN_USER} --password ${SUPERSET_ADMIN_PASSWORD}
