@@ -329,7 +329,7 @@ Démonstration en direct (`scripts/demo.ps1`) :
 5. Superset : dashboard métier ; Grafana : supervision temps réel.
 6. RGPD : export puis suppression d'un compte de test.
 
-Tests automatisés : 251 tests unitaires, 17 tests Spark, 87 vérifications de bout en bout (Phase 9).
+Tests automatisés : 251 tests unitaires, 19 tests Spark, 87 vérifications de bout en bout (Phase 9).
 
 ## 12. Limites et perspectives
 
